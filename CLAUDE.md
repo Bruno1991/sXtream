@@ -1,0 +1,42 @@
+# CLAUDE.md — sXtream (Kotlin Multiplatform)
+
+Guia técnico vivo do repositório, atualizado a cada fase.
+
+## Comandos principais (Windows PowerShell)
+
+Defina `JAVA_HOME` para JDK 17 (`C:\dev\jdk-17.0.2`) antes de rodar o Gradle:
+
+```powershell
+$env:JAVA_HOME = "C:\dev\jdk-17.0.2"
+.\gradlew.bat verificarTudo                 # testes + build Android Debug + compilação Desktop
+.\gradlew.bat :core:common:desktopTest      # testes unitários KMP comuns
+.\gradlew.bat :tools:mock-xtream:test       # testes do painel simulado Ktor
+.\gradlew.bat :tools:mock-xtream:run        # sobe mock-xtream em http://127.0.0.1:8790
+.\gradlew.bat :apps:desktop:run             # abre o app Desktop
+.\gradlew.bat :apps:android:assembleDebug   # gera APK debug
+```
+
+## Arquitetura resumida
+- `build-logic/`: convention plugins (`sxtream.kmp.library`, `sxtream.android.app`, `sxtream.desktop.app`, `sxtream.compose`, `sxtream.test`).
+- `core/*`: domínio puro, utilitários (`redact`, `AppClock`, `AppResult`), cliente Xtream, banco SQLDelight, EPG, segurança, controle parental, player, modelo de sync e atualização.
+- `feature/*`: ViewModels multiplataforma e casos de uso (**sem Compose**).
+- `ui/design`: tema Slate, tipografia e espaçamentos.
+- `ui/adaptive`: telas Compose Multiplatform para toque e mouse (celular, tablet e PC).
+- `ui/tv`: telas exclusivas em **Compose for TV** (`androidx.tv.material3`), somente Android.
+- `apps/android` e `apps/desktop`: pontos de entrada e integrações nativas.
+- `tools/mock-xtream`: servidor Ktor simulado para desenvolvimento e testes.
+
+## Regras de dependência (obrigatórias)
+1. `core/*` **nunca** depende de `feature/*` nem de `ui/*`.
+2. `feature/*` **nunca** importa Compose (`ui/*` ou `compose.*`).
+3. `ui/*` **nunca** acessa rede ou banco diretamente — apenas ViewModels (`feature/*`).
+4. `apps/android` não pode depender de Google Play Services (compatibilidade com Fire Stick).
+
+## Regras de segurança (obrigatórias)
+- Nunca registrar, exibir em erro ou commitar credenciais Xtream, PINs ou chaves de assinatura.
+- Toda string que pode conter URL do painel deve passar por `redact()` (`core/common`).
+- `allowBackup="false"` e `data_extraction_rules.xml` excluindo todos os domínios no Android.
+- Segredos de assinatura ficam apenas em `C:\dev\.env` (nunca dentro do repositório).
+
+## Armadilhas registradas
+- **Gradle 8.14.3 + AGP 8.13.2 + JDK 17:** escolhido na Fase 0 (ADR 0001) para manter compatibilidade total com `androidTarget()`, Compose Multiplatform, SQLDelight e JDK 17 sem quebras de plugins Gradle 9.
