@@ -88,12 +88,7 @@ class UserDataStore(
             )
         }
 
-    fun toggleFavorite(favorite: Favorite): Boolean {
-        val exists = getFavorites(favorite.profileId).any { it.itemKey == favorite.itemKey }
-        if (exists) {
-            q.deleteFavorite(favorite.profileId, favorite.itemKey)
-            return false
-        }
+    fun upsertFavorite(favorite: Favorite) {
         q.upsertFavorite(
             profile_id = favorite.profileId,
             item_key = favorite.itemKey,
@@ -103,6 +98,15 @@ class UserDataStore(
             icon_url = favorite.iconUrl,
             added_at_millis = favorite.addedAtMillis,
         )
+    }
+
+    fun toggleFavorite(favorite: Favorite): Boolean {
+        val exists = getFavorites(favorite.profileId).any { it.itemKey == favorite.itemKey }
+        if (exists) {
+            q.deleteFavorite(favorite.profileId, favorite.itemKey)
+            return false
+        }
+        upsertFavorite(favorite)
         return true
     }
 
