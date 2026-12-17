@@ -1,0 +1,86 @@
+package com.saile.sxtream.core.model
+
+import kotlinx.serialization.Serializable
+
+/** Os 9 avatares ilustrados oficiais (correspondentes aos PNGs em ui/design/composeResources/drawable). */
+@Serializable
+enum class AvatarId(val resourceKey: String) {
+    ASTRONAUT("avatar_astronaut"),
+    CACTUS("avatar_cactus"),
+    CAPYBARA("avatar_capybara"),
+    CAT("avatar_cat"),
+    CHEETAH("avatar_cheetah"),
+    DINOSAUR("avatar_dinosaur"),
+    GORILLA("avatar_gorilla"),
+    HANNYA("avatar_hannya"),
+    ZOMBIE("avatar_zombie"),
+    ;
+
+    companion object {
+        val DEFAULT: AvatarId = ASTRONAUT
+
+        fun fromKey(raw: String?): AvatarId {
+            val normalized = raw?.trim()?.lowercase()?.removePrefix("avatar_").orEmpty()
+            return entries.firstOrNull { it.name.lowercase() == normalized || it.resourceKey == raw } ?: DEFAULT
+        }
+    }
+}
+
+@Serializable
+data class Profile(
+    val id: String,
+    val name: String,
+    val avatar: AvatarId = AvatarId.DEFAULT,
+    val kids: Boolean = false,
+    val sortOrder: Int = 0,
+) {
+    companion object {
+        const val MAIN_ID = "main"
+        const val MAX_PROFILES = 6
+        val MAIN = Profile(id = MAIN_ID, name = "Principal", avatar = AvatarId.DEFAULT, kids = false, sortOrder = 0)
+    }
+}
+
+@Serializable
+data class Favorite(
+    val profileId: String,
+    val itemKey: String,
+    val kind: MediaKind,
+    val itemId: String,
+    val title: String,
+    val iconUrl: String,
+    val addedAtMillis: Long,
+)
+
+@Serializable
+data class PlaybackProgress(
+    val profileId: String,
+    val itemKey: String,
+    val kind: MediaKind,
+    val itemId: String,
+    val title: String,
+    val iconUrl: String,
+    val episode: EpisodeRef? = null,
+    val positionMs: Long,
+    val durationMs: Long,
+    val completed: Boolean,
+    val updatedAtMillis: Long,
+)
+
+@Serializable
+enum class LiveFormat { TS, M3U8 }
+
+@Serializable
+enum class SortOrder { PANEL, NAME, RECENT }
+
+@Serializable
+enum class ViewMode { GRID, LIST }
+
+@Serializable
+data class DisplayPrefs(
+    val liveFormat: LiveFormat = LiveFormat.TS,
+    val sortOrder: SortOrder = SortOrder.PANEL,
+    val liveViewMode: ViewMode = ViewMode.LIST,
+    val vodViewMode: ViewMode = ViewMode.GRID,
+    val seriesViewMode: ViewMode = ViewMode.GRID,
+)
