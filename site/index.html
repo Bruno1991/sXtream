@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>sXtream — Download para TV Box, Fire Stick e Android</title>
+  <meta name="description" content="Baixe o APK oficial do sXtream (Kotlin Multiplatform + Compose for TV + Media3) para TV Box, Fire Stick, Android TV, celular e tablet." />
+  <style>
+    :root {
+      --slate-50: #F8FAFC;
+      --slate-100: #EEF2F6;
+      --slate-500: #64748B;
+      --slate-700: #334155;
+      --slate-800: #1E293B;
+      --slate-900: #0F172A;
+      --success: #16A34A;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--slate-900);
+      color: var(--slate-50);
+      min-height: 100vh;
+      line-height: 1.5;
+      padding: 28px 18px 48px;
+    }
+
+    .wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--slate-700);
+      padding-bottom: 16px;
+    }
+
+    .brand {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--slate-50);
+    }
+
+    .badge {
+      background: var(--slate-800);
+      border: 1px solid var(--slate-700);
+      color: var(--slate-100);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .hero {
+      background: var(--slate-800);
+      border: 1px solid var(--slate-700);
+      border-radius: 16px;
+      padding: 26px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .hero h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--slate-50);
+    }
+
+    .hero p {
+      color: var(--slate-100);
+      font-size: 0.98rem;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 15px 24px;
+      border-radius: 12px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn-primary {
+      background: var(--slate-50);
+      color: var(--slate-900);
+    }
+
+    .btn-secondary {
+      background: var(--slate-900);
+      color: var(--slate-50);
+      border-color: var(--slate-700);
+    }
+
+    /* Alto contraste no foco para controle remoto (Downloader / TV Box / Fire Stick) */
+    .btn:focus, .btn:hover {
+      outline: none;
+      border-color: var(--slate-50);
+      transform: scale(1.03);
+    }
+
+    .btn-primary:focus, .btn-primary:hover {
+      box-shadow: 0 0 0 4px rgba(248, 250, 252, 0.35);
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.88rem;
+      color: var(--slate-100);
+      opacity: 0.9;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--slate-800);
+      border: 1px solid var(--slate-700);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card h2 {
+      font-size: 1.1rem;
+      color: var(--slate-50);
+    }
+
+    .card ol, .card ul {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--slate-100);
+      font-size: 0.93rem;
+    }
+
+    .url-box {
+      background: var(--slate-900);
+      border: 1px solid var(--slate-700);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.95rem;
+      color: var(--slate-50);
+      word-break: break-all;
+    }
+
+    .tip {
+      font-size: 0.85rem;
+      color: var(--slate-100);
+      opacity: 0.85;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--slate-500);
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+
+    footer a { color: var(--slate-100); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand">sXtream</div>
+      <span class="badge" id="version-badge">Versão v1.0.0 · APK Universal</span>
+    </header>
+
+    <section class="hero">
+      <h1>Download para TV Box, Fire Stick, Android TV e Celular</h1>
+      <p>
+        Um único APK nativo (Kotlin + Compose for TV + Media3 ExoPlayer), sem dependência de Google Play Services.
+        Detecta automaticamente TV Box / Fire Stick ou Celular / Tablet.
+      </p>
+
+      <div class="cta-row">
+        <a
+          id="download-btn"
+          class="btn btn-primary"
+          href="https://github.com/Bruno1991/sXtream/releases/latest/download/sXtream.apk"
+          autofocus
+        >
+          ⬇ Baixar sXtream.apk
+        </a>
+        <a
+          class="btn btn-secondary"
+          href="https://github.com/Bruno1991/sXtream/releases/latest"
+        >
+          Ver notas da versão
+        </a>
+      </div>
+
+      <div class="meta">
+        <span>Android 6.0+ (API 23)</span>
+        <span>•</span>
+        <span>Fire Stick / Android TV / TV Box / Celular</span>
+        <span>•</span>
+        <span id="apk-size">APK universal</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Link direto para o app Downloader (Fire Stick / TV Box)</h2>
+      <p class="tip">
+        Digite este endereço no app <strong>Downloader (by AFTVnews)</strong> para iniciar o download automático do APK:
+      </p>
+      <div class="url-box">https://bruno1991.github.io/sXtream/download</div>
+      <p class="tip">
+        Ou abra esta página em <strong>https://bruno1991.github.io/sXtream/</strong> e aperte OK no botão acima.
+      </p>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2>Como instalar no Fire Stick / TV Box</h2>
+        <ol>
+          <li>Instale o app <strong>Downloader</strong> na loja do aparelho.</li>
+          <li>Em <strong>Configurações → Meu Fire TV / Segurança → Opções para desenvolvedores</strong>, ative <strong>Instalar apps desconhecidos</strong> para o Downloader.</li>
+          <li>Abra o Downloader e digite <strong>bruno1991.github.io/sXtream/download</strong>.</li>
+          <li>Aguarde baixar e clique em <strong>Instalar</strong>.</li>
+        </ol>
+      </article>
+
+      <article class="card">
+        <h2>Principais recursos</h2>
+        <ul>
+          <li>Interface nativa em Compose for TV com foco centralizado no controle remoto.</li>
+          <li>Player Media3 ExoPlayer com fallback automático (.ts ↔ .m3u8) e EPG ao vivo.</li>
+          <li>Perfis estilo Netflix com avatares, modo infantil e controle parental com PIN.</li>
+          <li>Busca instantânea offline (FTS4) sem precisar de acentos.</li>
+        </ul>
+      </article>
+    </section>
+
+    <footer>
+      sXtream · <a href="https://github.com/Bruno1991/sXtream">GitHub</a>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      fetch("https://api.github.com/repos/Bruno1991/sXtream/releases/latest")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (rel) {
+          if (!rel) return;
+          var badge = document.getElementById("version-badge");
+          if (rel.tag_name && badge) {
+            badge.textContent = "Versão " + rel.tag_name + " · APK Universal";
+          }
+          var assets = rel.assets || [];
+          var apk = assets.find(function (a) { return a.name && a.name.endsWith(".apk"); });
+          if (apk) {
+            var btn = document.getElementById("download-btn");
+            if (btn && apk.browser_download_url) btn.href = apk.browser_download_url;
+            var sizeEl = document.getElementById("apk-size");
+            if (sizeEl && apk.size) {
+              sizeEl.textContent = "Tamanho: " + (apk.size / (1024 * 1024)).toFixed(1) + " MB";
+            }
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>
