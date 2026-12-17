@@ -28,6 +28,7 @@ tasks.register("verificarTudo") {
         ":feature:profiles:desktopTest",
         ":feature:player:desktopTest",
         ":ui:tv:testDebugUnitTest",
+        ":ui:adaptive:desktopTest",
         ":apps:android:assembleDebug",
         ":apps:desktop:compileKotlin",
     )

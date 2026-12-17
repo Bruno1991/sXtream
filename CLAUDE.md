@@ -48,3 +48,4 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **Fase 0 (Fundação):** concluída.
 - **Fase 1 (Core):** concluída e validada (`core/model`, `core/common`, `core/xtream`, `core/database`, `core/epg`, `core/security`, `core/parental`, `core/player`, `core/update`), com revisão de segurança e testes contra `mock-xtream`.
 - **Fase 2 (TV — Compose for TV + Media3 ExoPlayer + fluxo completo):** concluída e validada (`feature/*` ViewModels, `Media3PlayerController` com fallback TS/HLS e retry 401/403, Koin DI no Android, `ui/tv` completo, ícones mipmap/adaptativo e banner TV 16:9 gerados dos SVGs).
+- **Fase 3 (Celular e Tablet — `ui/adaptive` KMP):** concluída e validada (`NavigationBar` em telas compactas, `NavigationRail` + 2 painéis em tablets, player fullscreen imersivo em paisagem com gestos de toque sobre `Media3PlayerController`, mesmos ViewModels da Fase 2).

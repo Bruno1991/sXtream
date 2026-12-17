@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.saile.sxtream.core.player.Media3PlayerController
 import com.saile.sxtream.ui.adaptive.AdaptiveApp
+import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import com.saile.sxtream.ui.tv.TvApp
 import com.saile.sxtream.ui.tv.TvDependencies
 import org.koin.android.ext.android.inject
@@ -16,6 +17,7 @@ import org.koin.android.ext.android.inject
 /** Ponto de entrada Android: escolhe a interface Compose for TV ou a adaptativa (celular/tablet). */
 class MainActivity : ComponentActivity() {
     private val tvDependencies: TvDependencies by inject()
+    private val adaptiveDependencies: AdaptiveDependencies by inject()
     private val media3Player: Media3PlayerController by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,7 +27,11 @@ class MainActivity : ComponentActivity() {
             if (tv) {
                 TvApp(deps = tvDependencies, versionName = BuildConfig.VERSION_NAME)
             } else {
-                AdaptiveApp(platformLabel = "Android", versionName = BuildConfig.VERSION_NAME)
+                AdaptiveApp(
+                    deps = adaptiveDependencies,
+                    platformLabel = "Android",
+                    versionName = BuildConfig.VERSION_NAME,
+                )
             }
         }
     }

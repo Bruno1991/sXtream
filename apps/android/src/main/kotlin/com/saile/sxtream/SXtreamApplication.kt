@@ -23,6 +23,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import com.saile.sxtream.ui.tv.TvDependencies
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -74,6 +75,23 @@ val androidAppModule = module {
             settings = get(),
             player = get(),
             media3 = get(),
+        )
+    }
+
+    factory {
+        AdaptiveDependencies(
+            session = get(),
+            onboarding = get(),
+            profiles = get(),
+            home = get(),
+            live = get(),
+            movies = get(),
+            series = get(),
+            details = get(),
+            search = get(),
+            settings = get(),
+            player = get(),
+            playerController = get(),
         )
     }
 }
