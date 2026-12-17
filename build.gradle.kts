@@ -14,10 +14,16 @@ plugins {
 // Tarefa agregada para validar compilação e testes da Fase 0+
 tasks.register("verificarTudo") {
     group = "verification"
-    description = "Roda testes comuns, mock-xtream e compila Android + Desktop."
+    description = "Roda todos os testes dos módulos core, mock-xtream e compila Android + Desktop."
     dependsOn(
         ":tools:mock-xtream:test",
         ":core:common:desktopTest",
+        ":core:xtream:desktopTest",
+        ":core:database:desktopTest",
+        ":core:epg:desktopTest",
+        ":core:security:desktopTest",
+        ":core:parental:desktopTest",
+        ":core:update:desktopTest",
         ":apps:android:assembleDebug",
         ":apps:desktop:compileKotlin",
     )
