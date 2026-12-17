@@ -14,6 +14,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.saile.sxtream.core.player.VlcjPlayerController
+import com.saile.sxtream.feature.sync.LanSyncController
 import com.saile.sxtream.ui.adaptive.AdaptiveApp
 import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import kotlinx.coroutines.launch
@@ -25,6 +26,7 @@ fun main() {
     val koin = startKoin { modules(desktopAppModule) }.koin
     val deps = koin.get<AdaptiveDependencies>()
     val vlcj = koin.get<VlcjPlayerController>()
+    val lanSync = koin.get<LanSyncController>().apply { startListening() }
     val versionName = System.getProperty("sxtream.version") ?: "1.0.0"
 
     application {
@@ -41,6 +43,7 @@ fun main() {
 
         Window(
             onCloseRequest = {
+                lanSync.stop()
                 vlcj.release()
                 stopKoin()
                 exitApplication()

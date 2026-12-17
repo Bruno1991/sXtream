@@ -6,6 +6,7 @@ plugins {
 kotlin {
     sourceSets.commonMain.dependencies {
         api(projects.feature.onboarding)
+        api(projects.feature.sync)
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.androidx.lifecycle.viewmodel)
     }

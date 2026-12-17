@@ -22,6 +22,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.sync.LanSyncController
 import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import org.koin.dsl.module
 import java.io.File
@@ -38,6 +39,7 @@ val desktopAppModule = module {
     single { UserDataStore(get()) }
     single { XtreamClient() }
     single { SXtreamSession(get(), get(), get(), get(), get()) }
+    single { LanSyncController(get()) }
     single { VlcjPlayerController() }
     single<PlayerController> { get<VlcjPlayerController>() }
 
@@ -49,7 +51,7 @@ val desktopAppModule = module {
     factory { SeriesViewModel(get()) }
     factory { DetailsViewModel(get()) }
     factory { SearchViewModel(get()) }
-    factory { SettingsViewModel(get()) }
+    factory { SettingsViewModel(get(), get()) }
     factory { PlayerViewModel(get(), get()) }
 
     factory {

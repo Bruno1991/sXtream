@@ -179,6 +179,13 @@ class SXtreamSession(
 
     // ---------- Perfis ----------
 
+    fun reloadProfiles() {
+        val list = userData.getProfiles()
+        _profiles.value = list
+        val currentId = _activeProfile.value.id
+        _activeProfile.value = list.firstOrNull { it.id == currentId } ?: list.firstOrNull() ?: Profile.MAIN
+    }
+
     fun selectProfile(profileId: String) {
         val target = _profiles.value.firstOrNull { it.id == profileId } ?: return
         _activeProfile.value = target

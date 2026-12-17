@@ -12,6 +12,7 @@ import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.core.parental.ParentalConfig
 import com.saile.sxtream.core.xtream.parseServerInput
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import com.saile.sxtream.feature.sync.LanSyncController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,8 @@ data class SettingsUiState(
     val parentalUnlocked: Boolean = false,
     val advancedExpanded: Boolean = false,
     val testing: Boolean = false,
+    val syncingLan: Boolean = false,
+    val syncStatus: String? = null,
     val feedback: String? = null,
     val error: String? = null,
     val pinDialogMode: PinDialogMode = PinDialogMode.NONE,
@@ -40,6 +43,7 @@ data class SettingsUiState(
 
 class SettingsViewModel(
     private val session: SXtreamSession,
+    private val lanSync: LanSyncController? = null,
 ) {
     private val _state = MutableStateFlow(buildSnapshot())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -220,6 +224,25 @@ class SettingsViewModel(
     fun lockParentalNow() {
         session.parentalPolicy.lockNow()
         _state.update { it.copy(parentalUnlocked = false, feedback = "Controle parental bloqueado.") }
+    }
+
+    // ---------- Sincronização em rede local (LAN) ----------
+
+    suspend fun syncLanNow() {
+        val sync = lanSync ?: run {
+            _state.update { it.copy(syncStatus = "Sincronização LAN indisponível neste ambiente.") }
+            return
+        }
+        _state.update { it.copy(syncingLan = true, syncStatus = "Procurando aparelhos na rede local...") }
+        val report = sync.syncNow()
+        _state.update {
+            it.copy(
+                syncingLan = false,
+                syncStatus = report.message,
+                profiles = session.profiles.value,
+                activeProfile = session.activeProfile.value,
+            )
+        }
     }
 
     // ---------- Privacidade ----------

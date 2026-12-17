@@ -23,6 +23,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.sync.LanSyncController
 import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import com.saile.sxtream.ui.tv.TvDependencies
 import org.koin.android.ext.koin.androidContext
@@ -32,10 +33,11 @@ import org.koin.dsl.module
 class SXtreamApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        startKoin {
+        val koin = startKoin {
             androidContext(this@SXtreamApplication)
             modules(androidAppModule)
-        }
+        }.koin
+        koin.get<LanSyncController>().startListening()
     }
 }
 
@@ -47,6 +49,7 @@ val androidAppModule = module {
     single { UserDataStore(get()) }
     single { XtreamClient() }
     single { SXtreamSession(get(), get(), get(), get(), get()) }
+    single { LanSyncController(get()) }
     single { Media3PlayerController(androidContext()) }
     single<PlayerController> { get<Media3PlayerController>() }
 
@@ -58,7 +61,7 @@ val androidAppModule = module {
     factory { SeriesViewModel(get()) }
     factory { DetailsViewModel(get()) }
     factory { SearchViewModel(get()) }
-    factory { SettingsViewModel(get()) }
+    factory { SettingsViewModel(get(), get()) }
     factory { PlayerViewModel(get(), get()) }
 
     factory {

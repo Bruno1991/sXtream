@@ -87,7 +87,22 @@ fun AdaptiveSettingsScreen(
                                 )
                             }
                         }
-                        Button(onClick = onOpenProfiles) { Text("Gerenciar") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { scope.launch { vm.syncLanNow() } },
+                                enabled = !state.syncingLan,
+                            ) {
+                                Text(if (state.syncingLan) "Sincronizando..." else "Sincronizar LAN")
+                            }
+                            Button(onClick = onOpenProfiles) { Text("Gerenciar") }
+                        }
+                    }
+                    state.syncStatus?.let { status ->
+                        Text(
+                            text = status,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        )
                     }
                 }
             }

@@ -36,7 +36,11 @@ apps/android (Media3, Keystore, TV x Celular)    apps/desktop (VLCJ, DPAPI, MSI)
   - `ui/adaptive` em Kotlin Multiplatform (`commonMain`, `androidMain`, `desktopMain`) compartilhando 100% dos ViewModels (`feature/*`) e do `Media3PlayerController` (Android).
   - Layout responsivo por largura (`COMPACT` < 600 dp com `NavigationBar` inferior e chips de categoria; `MEDIUM`/`EXPANDED` >= 600 dp com `NavigationRail` lateral e 2 painéis).
   - Player de toque com tela cheia imersiva em paisagem (`AdaptivePlayerFullscreenEffect`), duplo toque ±10 s em VOD, slider de progresso, zapping CH+/CH− com EPG ao vivo, áudio/legendas e proporção.
-- **Fase 4 (Desktop Windows e Linux — estado atual):**
+- **Fase 4 (Desktop Windows e Linux):**
   - `DesktopSecretVault` (`core/security/desktopMain`) usando **Windows DPAPI** (`CryptProtectData`/`CryptUnprotectData` via JNA) no Windows e **AES-256-GCM** com chave local `0600` no Linux.
   - `VlcjPlayerController` (`core/player/desktopMain`) sobre `vlcj 4.12.1` + `SwingPanel` em `ui/adaptive/desktopMain`, com detecção graciosa de LibVLC, fallback automático para `fallbackUrl`, faixas de áudio/legenda e proporção.
   - `apps/desktop` conectado com Koin (`DesktopModule`), banco SQLDelight persistente em `%LOCALAPPDATA%\sXtream\sxtream.db` (ou `$XDG_DATA_HOME/sXtream/sxtream.db`), atalhos de janela (`F11`, `Alt+Enter`, `Esc`, `PageUp`/`PageDown`) e empacotamento nativo `MSI`/`DEB` com ícones gerados dos SVGs.
+- **Fase 5 (Sincronização em rede local — LAN — estado atual):**
+  - `core/sync-model`: `SyncSnapshot`, `SyncMerger` (last-write-wins determinístico preservando `Profile.MAIN_ID` e limite de 6 perfis) e `SyncCrypto` (`accountTag` SHA-256 sem expor credenciais + `syncKey` PBKDF2-HMAC-SHA256 60k + AES-256-GCM com AAD).
+  - `core/sync-lan`: `LanSyncEngine` com descoberta UDP broadcast/unicast na porta `48621` e troca TCP cifrada bidirecional em 1 round-trip (limite 4 MB por payload).
+  - `feature/sync`: `LanSyncController` integrado ao `SettingsViewModel` (botão simples "Sincronizar na LAN" em TV, Celular, Tablet e Desktop) e listener ativo enquanto o app está aberto.

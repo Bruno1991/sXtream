@@ -23,6 +23,7 @@ tasks.register("verificarTudo") {
         ":core:epg:desktopTest",
         ":core:security:desktopTest",
         ":core:parental:desktopTest",
+        ":core:sync-lan:desktopTest",
         ":core:update:desktopTest",
         ":feature:onboarding:desktopTest",
         ":feature:profiles:desktopTest",

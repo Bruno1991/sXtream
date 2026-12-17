@@ -20,6 +20,7 @@ dependencies {
     implementation(projects.feature.details)
     implementation(projects.feature.search)
     implementation(projects.feature.settings)
+    implementation(projects.feature.sync)
     implementation(projects.feature.player)
     implementation(projects.ui.design)
     implementation(projects.ui.adaptive)

@@ -89,7 +89,17 @@ fun TvSettingsScreen(
                                     )
                                 }
                             }
-                            TvButton(label = "Trocar ou gerenciar perfis", primary = true, onClick = onOpenProfiles)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvButton(
+                                    label = if (state.syncingLan) "Sincronizando..." else "Sincronizar na LAN",
+                                    enabled = !state.syncingLan,
+                                    onClick = { scope.launch { vm.syncLanNow() } },
+                                )
+                                TvButton(label = "Trocar ou gerenciar perfis", primary = true, onClick = onOpenProfiles)
+                            }
+                        }
+                        state.syncStatus?.let { status ->
+                            Text(text = status, color = SlatePalette.Slate100, fontSize = 13.sp)
                         }
                     }
                 }
