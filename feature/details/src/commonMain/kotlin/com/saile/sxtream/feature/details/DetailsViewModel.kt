@@ -1,0 +1,127 @@
+package com.saile.sxtream.feature.details
+
+import com.saile.sxtream.core.common.AppResult
+import com.saile.sxtream.core.model.Episode
+import com.saile.sxtream.core.model.Movie
+import com.saile.sxtream.core.model.MovieDetails
+import com.saile.sxtream.core.model.PlaybackProgress
+import com.saile.sxtream.core.model.Series
+import com.saile.sxtream.core.model.SeriesDetails
+import com.saile.sxtream.core.player.PlayRequest
+import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+data class DetailsUiState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val movie: Movie? = null,
+    val movieDetails: MovieDetails? = null,
+    val series: Series? = null,
+    val seriesDetails: SeriesDetails? = null,
+    val selectedSeason: Int = 1,
+    val isFavorite: Boolean = false,
+    val resumeMs: Long = 0L,
+    val episodeProgress: Map<String, PlaybackProgress> = emptyMap(),
+) {
+    val seasons: List<Int>
+        get() = seriesDetails?.seasons?.map { it.number }?.sorted().orEmpty()
+
+    val currentEpisodes: List<Episode>
+        get() = seriesDetails?.seasons?.firstOrNull { it.number == selectedSeason }?.episodes.orEmpty()
+}
+
+class DetailsViewModel(
+    private val session: SXtreamSession,
+) {
+    private val _state = MutableStateFlow(DetailsUiState())
+    val state: StateFlow<DetailsUiState> = _state.asStateFlow()
+
+    suspend fun openMovie(movie: Movie) {
+        val profileId = session.activeProfile.value.id
+        val isFav = session.userData.isFavorite(profileId, movie.key)
+        val prog = session.userData.getProgressItem(profileId, movie.key)
+        val resume = if (prog != null && !prog.completed) prog.positionMs else 0L
+
+        _state.value = DetailsUiState(
+            loading = true,
+            movie = movie,
+            isFavorite = isFav,
+            resumeMs = resume,
+        )
+
+        val acc = session.account.value ?: run {
+            _state.update { it.copy(loading = false) }
+            return
+        }
+        when (val res = session.client.movieInfo(acc, movie.id)) {
+            is AppResult.Ok -> _state.update { it.copy(loading = false, movieDetails = res.value, error = null) }
+            is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
+        }
+    }
+
+    suspend fun openSeries(series: Series) {
+        val profileId = session.activeProfile.value.id
+        val isFav = session.userData.isFavorite(profileId, series.key)
+        val progressMap = session.userData.getProgress(profileId)
+            .filter { it.itemId == series.id && it.episode != null }
+            .associateBy { it.episode!!.id }
+
+        _state.value = DetailsUiState(
+            loading = true,
+            series = series,
+            isFavorite = isFav,
+            episodeProgress = progressMap,
+        )
+
+        val acc = session.account.value ?: run {
+            _state.update { it.copy(loading = false) }
+            return
+        }
+        when (val res = session.client.seriesInfo(acc, series.id)) {
+            is AppResult.Ok -> {
+                val firstSeason = res.value.seasons.map { it.number }.sorted().firstOrNull() ?: 1
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        seriesDetails = res.value,
+                        selectedSeason = firstSeason,
+                        error = null,
+                    )
+                }
+            }
+            is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
+        }
+    }
+
+    fun selectSeason(season: Int) {
+        _state.update { it.copy(selectedSeason = season) }
+    }
+
+    fun toggleFavorite() {
+        val item = _state.value.movie ?: _state.value.series ?: return
+        val added = session.toggleFavorite(item)
+        _state.update { it.copy(isFavorite = added) }
+    }
+
+    fun buildMoviePlayRequest(fromStart: Boolean = false): PlayRequest? {
+        val movie = _state.value.movie ?: return null
+        val resume = if (fromStart) 0L else _state.value.resumeMs
+        return session.buildMoviePlayRequest(movie, resumeMs = resume)
+    }
+
+    fun buildEpisodePlayRequest(episode: Episode, fromStart: Boolean = false): PlayRequest? {
+        val series = _state.value.series ?: return null
+        val prog = _state.value.episodeProgress[episode.id]
+        val resume = if (fromStart || prog == null || prog.completed) 0L else prog.positionMs
+        return session.buildEpisodePlayRequest(series, episode, resumeMs = resume)
+    }
+
+    fun findNextEpisode(current: Episode): Episode? {
+        val ordered = _state.value.seriesDetails?.seasons?.sortedBy { it.number }?.flatMap { it.episodes } ?: return null
+        val idx = ordered.indexOfFirst { it.id == current.id }
+        return if (idx >= 0 && idx + 1 < ordered.size) ordered[idx + 1] else null
+    }
+}

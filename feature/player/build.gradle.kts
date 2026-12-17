@@ -1,12 +1,12 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.sxtream.kmp.library)
     alias(libs.plugins.sxtream.test)
 }
 
 kotlin {
     sourceSets.commonMain.dependencies {
-        implementation(projects.core.model)
-        implementation(projects.core.common)
+        api(projects.feature.onboarding)
+        api(projects.core.player)
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.androidx.lifecycle.viewmodel)
     }

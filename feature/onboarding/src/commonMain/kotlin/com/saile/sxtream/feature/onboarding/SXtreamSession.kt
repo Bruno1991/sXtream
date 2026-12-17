@@ -1,0 +1,411 @@
+package com.saile.sxtream.feature.onboarding
+
+import com.saile.sxtream.core.common.AppClock
+import com.saile.sxtream.core.common.AppError
+import com.saile.sxtream.core.common.AppResult
+import com.saile.sxtream.core.common.SystemAppClock
+import com.saile.sxtream.core.database.CatalogStore
+import com.saile.sxtream.core.database.UserDataStore
+import com.saile.sxtream.core.epg.epgNowNext
+import com.saile.sxtream.core.model.Account
+import com.saile.sxtream.core.model.AccountInfo
+import com.saile.sxtream.core.model.AvatarId
+import com.saile.sxtream.core.model.Category
+import com.saile.sxtream.core.model.DisplayPrefs
+import com.saile.sxtream.core.model.EpgEntry
+import com.saile.sxtream.core.model.EpgNowNext
+import com.saile.sxtream.core.model.Episode
+import com.saile.sxtream.core.model.EpisodeRef
+import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.LiveChannel
+import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.MediaItem
+import com.saile.sxtream.core.model.MediaKind
+import com.saile.sxtream.core.model.Movie
+import com.saile.sxtream.core.model.PlaybackProgress
+import com.saile.sxtream.core.model.Profile
+import com.saile.sxtream.core.model.Series
+import com.saile.sxtream.core.model.SortOrder
+import com.saile.sxtream.core.parental.ParentalConfig
+import com.saile.sxtream.core.parental.ParentalPolicy
+import com.saile.sxtream.core.player.PlayRequest
+import com.saile.sxtream.core.security.PinHasher
+import com.saile.sxtream.core.security.PinLockout
+import com.saile.sxtream.core.security.SecretVault
+import com.saile.sxtream.core.xtream.XtreamClient
+import com.saile.sxtream.core.xtream.naturalCompare
+import com.saile.sxtream.core.xtream.searchKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.UUID
+
+/**
+ * Sessão central offline-first do sXtream.
+ * - Credenciais ficam exclusivamente no `SecretVault`.
+ * - Catálogo, perfis, favoritos, progresso e EPG ficam no SQLDelight.
+ * - Sem dependência de Compose ou Android UI.
+ */
+class SXtreamSession(
+    private val vault: SecretVault,
+    val catalog: CatalogStore,
+    val userData: UserDataStore,
+    val client: XtreamClient,
+    val clock: AppClock = SystemAppClock(),
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+    val parentalPolicy = ParentalPolicy(clock)
+    val pinLockout = PinLockout(clock)
+
+    private val _account = MutableStateFlow<Account?>(loadAccount())
+    val account: StateFlow<Account?> = _account.asStateFlow()
+
+    private val _accountInfo = MutableStateFlow<AccountInfo?>(null)
+    val accountInfo: StateFlow<AccountInfo?> = _accountInfo.asStateFlow()
+
+    private val _profiles = MutableStateFlow(userData.getProfiles())
+    val profiles: StateFlow<List<Profile>> = _profiles.asStateFlow()
+
+    private val _activeProfile = MutableStateFlow(resolveInitialProfile())
+    val activeProfile: StateFlow<Profile> = _activeProfile.asStateFlow()
+
+    private val _prefs = MutableStateFlow(loadPrefs())
+    val prefs: StateFlow<DisplayPrefs> = _prefs.asStateFlow()
+
+    private val _parental = MutableStateFlow(loadParental())
+    val parental: StateFlow<ParentalConfig> = _parental.asStateFlow()
+
+    private fun loadAccount(): Account? =
+        vault.get(KEY_ACCOUNT)?.let { runCatching { json.decodeFromString<Account>(it) }.getOrNull() }
+
+    private fun loadPrefs(): DisplayPrefs =
+        vault.get(KEY_PREFS)?.let { runCatching { json.decodeFromString<DisplayPrefs>(it) }.getOrNull() } ?: DisplayPrefs()
+
+    private fun loadParental(): ParentalConfig =
+        vault.get(KEY_PARENTAL)?.let {
+            val parts = it.split('\u001F')
+            if (parts.size >= 6) {
+                ParentalConfig(
+                    enabled = parts[0] == "1",
+                    pinHash = parts[1].ifBlank { null },
+                    lockAdult = parts[2] == "1",
+                    protectSettings = parts[3] == "1",
+                    hideLocked = parts[4] == "1",
+                    unlockMinutes = parts[5].toIntOrNull() ?: 10,
+                    lockedCategoryKeys = parts.getOrNull(6)?.split(',')?.filter { k -> k.isNotBlank() }?.toSet().orEmpty(),
+                )
+            } else {
+                null
+            }
+        } ?: ParentalConfig()
+
+    private fun resolveInitialProfile(): Profile {
+        val savedId = vault.get(KEY_ACTIVE_PROFILE) ?: Profile.MAIN_ID
+        val list = _profiles.value
+        return list.firstOrNull { it.id == savedId } ?: list.firstOrNull() ?: Profile.MAIN
+    }
+
+    suspend fun saveAccount(account: Account): AppResult<AccountInfo> {
+        val result = client.login(account)
+        if (result is AppResult.Ok) {
+            val changed = _account.value?.server != account.server || _account.value?.username != account.username
+            vault.put(KEY_ACCOUNT, json.encodeToString(account))
+            _account.value = account
+            _accountInfo.value = result.value
+            if (changed) catalog.clearAll()
+        }
+        return result
+    }
+
+    suspend fun refreshAccountInfo(): AppResult<AccountInfo> {
+        val acc = _account.value ?: return AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
+        val res = client.login(acc)
+        if (res is AppResult.Ok) _accountInfo.value = res.value
+        return res
+    }
+
+    fun logout() {
+        vault.remove(KEY_ACCOUNT)
+        _account.value = null
+        _accountInfo.value = null
+        catalog.clearAll()
+    }
+
+    fun savePrefs(newPrefs: DisplayPrefs) {
+        _prefs.value = newPrefs
+        vault.put(KEY_PREFS, json.encodeToString(newPrefs))
+    }
+
+    fun saveParental(config: ParentalConfig) {
+        _parental.value = config
+        val serialized = listOf(
+            if (config.enabled) "1" else "0",
+            config.pinHash.orEmpty(),
+            if (config.lockAdult) "1" else "0",
+            if (config.protectSettings) "1" else "0",
+            if (config.hideLocked) "1" else "0",
+            config.unlockMinutes.toString(),
+            config.lockedCategoryKeys.joinToString(","),
+        ).joinToString("\u001F")
+        vault.put(KEY_PARENTAL, serialized)
+    }
+
+    fun setPin(pin: String): String? {
+        val err = PinHasher.validatePin(pin)
+        if (err != null) return err
+        saveParental(_parental.value.copy(enabled = true, pinHash = PinHasher.hash(pin)))
+        parentalPolicy.lockNow()
+        return null
+    }
+
+    fun verifyPin(pin: String): AppResult<Boolean> {
+        val wait = pinLockout.remainingWaitMillis()
+        if (wait > 0L) {
+            return AppResult.Err(AppError.Validation("Muitas tentativas. Aguarde ${(wait + 999) / 1000} s."))
+        }
+        val hash = _parental.value.pinHash ?: return AppResult.Ok(true)
+        return if (PinHasher.verify(pin, hash)) {
+            pinLockout.recordSuccess()
+            parentalPolicy.unlock(_parental.value.unlockMinutes)
+            AppResult.Ok(true)
+        } else {
+            val nextWait = pinLockout.recordFailure()
+            val msg = if (nextWait > 0L) "PIN incorreto. Aguarde ${nextWait / 1000} s." else "PIN incorreto."
+            AppResult.Err(AppError.Auth(msg))
+        }
+    }
+
+    // ---------- Perfis ----------
+
+    fun selectProfile(profileId: String) {
+        val target = _profiles.value.firstOrNull { it.id == profileId } ?: return
+        _activeProfile.value = target
+        vault.put(KEY_ACTIVE_PROFILE, target.id)
+    }
+
+    fun createProfile(name: String, avatar: AvatarId, kids: Boolean): AppResult<Profile> {
+        if (_profiles.value.size >= Profile.MAX_PROFILES) {
+            return AppResult.Err(AppError.Validation("Limite de ${Profile.MAX_PROFILES} perfis atingido."))
+        }
+        val profile = Profile(
+            id = "p_${UUID.randomUUID().toString().take(8)}",
+            name = name.trim().ifEmpty { "Perfil ${_profiles.value.size + 1}" },
+            avatar = avatar,
+            kids = kids,
+            sortOrder = _profiles.value.size,
+        )
+        userData.upsertProfile(profile)
+        _profiles.value = userData.getProfiles()
+        return AppResult.Ok(profile)
+    }
+
+    fun updateProfile(profile: Profile) {
+        userData.upsertProfile(profile)
+        _profiles.value = userData.getProfiles()
+        if (_activeProfile.value.id == profile.id) _activeProfile.value = profile
+    }
+
+    fun deleteProfile(profileId: String) {
+        if (profileId == Profile.MAIN_ID) return
+        userData.deleteProfile(profileId)
+        _profiles.value = userData.getProfiles()
+        if (_activeProfile.value.id == profileId) selectProfile(Profile.MAIN_ID)
+    }
+
+    // ---------- Catálogo offline-first (TTL 6h) ----------
+
+    suspend fun loadCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<Pair<List<Category>, List<MediaItem>>> {
+        val cacheKey = "catalog:${kind.name}"
+        val lastUpdated = userData.getCacheUpdatedAt(cacheKey) ?: 0L
+        val cachedCats = catalog.getCategories(kind)
+        val cachedItems = catalog.getMediaItems(kind)
+        val fresh = cachedCats.isNotEmpty() && cachedItems.isNotEmpty() && (clock.nowEpochMillis() - lastUpdated) < CATALOG_TTL_MS
+
+        if (!forceRefresh && fresh) {
+            return AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
+        }
+
+        val acc = _account.value ?: return AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
+        val catsRes = client.categories(acc, kind)
+        if (catsRes is AppResult.Err) {
+            return if (cachedItems.isNotEmpty()) {
+                AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
+            } else {
+                catsRes
+            }
+        }
+        val cats = (catsRes as AppResult.Ok).value
+        val adultIds = cats.filter { it.adult }.map { it.id }.toSet()
+        val itemsRes = client.items(acc, kind, adultCategoryIds = adultIds)
+        if (itemsRes is AppResult.Err) {
+            return if (cachedItems.isNotEmpty()) {
+                AppResult.Ok(filterCategories(cats) to filterAndSortItems(cachedItems))
+            } else {
+                itemsRes
+            }
+        }
+        val items = (itemsRes as AppResult.Ok).value
+        catalog.replaceCategories(kind, cats)
+        catalog.replaceMediaItems(kind, items)
+        userData.setCacheUpdatedAt(cacheKey, clock.nowEpochMillis())
+        return AppResult.Ok(filterCategories(cats) to filterAndSortItems(items))
+    }
+
+    fun filterCategories(categories: List<Category>): List<Category> {
+        val profile = _activeProfile.value
+        val cfg = _parental.value
+        return categories.filterNot { parentalPolicy.isCategoryHidden(it, profile, cfg) }
+    }
+
+    fun filterAndSortItems(items: List<MediaItem>, sort: SortOrder = _prefs.value.sortOrder): List<MediaItem> {
+        val profile = _activeProfile.value
+        val cfg = _parental.value
+        val visibleCats = if (profile.kids) {
+            MediaKind.entries.flatMap { catalog.getCategories(it) }
+                .filter { parentalPolicy.isKidsCategory(it) }
+                .map { it.id }
+                .toSet()
+        } else {
+            emptySet()
+        }
+        val filtered = items.filter { item ->
+            if (profile.kids) {
+                if (item.adult || parentalPolicy.isAdultText(item.rawName)) return@filter false
+                if (visibleCats.isNotEmpty() && item.categoryIds.none { it in visibleCats }) return@filter false
+            }
+            !(cfg.hideLocked && parentalPolicy.isItemLocked(item, cfg))
+        }
+        return when (sort) {
+            SortOrder.PANEL -> filtered
+            SortOrder.NAME -> filtered.sortedWith { a, b -> naturalCompare(a.title, b.title) }
+            SortOrder.RECENT -> filtered.sortedByDescending { it.addedMillis }
+        }
+    }
+
+    fun searchGlobal(query: String): List<MediaItem> {
+        val norm = searchKey(query)
+        if (norm.isBlank()) return emptyList()
+        return filterAndSortItems(catalog.searchItems(norm, limit = 120L), SortOrder.PANEL)
+    }
+
+    // ---------- Favoritos, Progresso e EPG ----------
+
+    fun toggleFavorite(item: MediaItem): Boolean = userData.toggleFavorite(
+        Favorite(
+            profileId = _activeProfile.value.id,
+            itemKey = item.key,
+            kind = item.kind,
+            itemId = item.id,
+            title = item.title,
+            iconUrl = item.iconUrl,
+            addedAtMillis = clock.nowEpochMillis(),
+        ),
+    )
+
+    fun recordPlayback(item: MediaItem, positionMs: Long, durationMs: Long, completed: Boolean, episode: EpisodeRef? = null) {
+        userData.saveProgress(
+            PlaybackProgress(
+                profileId = _activeProfile.value.id,
+                itemKey = episode?.let { "episode:${it.id}" } ?: item.key,
+                kind = item.kind,
+                itemId = item.id,
+                title = item.title,
+                iconUrl = item.iconUrl,
+                episode = episode,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                completed = completed,
+                updatedAtMillis = clock.nowEpochMillis(),
+            ),
+        )
+    }
+
+    suspend fun loadShortEpg(channel: LiveChannel): Pair<List<EpgEntry>, EpgNowNext> {
+        val now = clock.nowEpochMillis()
+        val cached = userData.getEpgForChannel(channel.id, now)
+        if (cached.isNotEmpty()) return cached to epgNowNext(cached, now)
+        val acc = _account.value ?: return emptyList<EpgEntry>() to EpgNowNext()
+        val res = client.shortEpg(acc, channel.id, limit = 4)
+        if (res is AppResult.Ok && res.value.isNotEmpty()) {
+            userData.saveEpgEntries(res.value)
+            return res.value to epgNowNext(res.value, now)
+        }
+        return emptyList<EpgEntry>() to EpgNowNext()
+    }
+
+    // ---------- Montagem de PlayRequest (com fallback seguro) ----------
+
+    fun buildLivePlayRequest(channel: LiveChannel, epg: List<EpgEntry> = emptyList()): PlayRequest? {
+        val acc = _account.value ?: return null
+        val allowed = _accountInfo.value?.outputFormats.orEmpty()
+        val preferred = _prefs.value.liveFormat
+        val primaryFmt = when {
+            allowed.isEmpty() -> preferred
+            preferred == LiveFormat.TS && "ts" in allowed -> LiveFormat.TS
+            preferred == LiveFormat.M3U8 && "m3u8" in allowed -> LiveFormat.M3U8
+            "m3u8" in allowed -> LiveFormat.M3U8
+            else -> LiveFormat.TS
+        }
+        val altFmt = if (primaryFmt == LiveFormat.TS) LiveFormat.M3U8 else LiveFormat.TS
+        val primaryUrl = client.liveUrl(acc, channel.id, primaryFmt)
+        val fallbackUrl = when {
+            allowed.isEmpty() || (altFmt == LiveFormat.TS && "ts" in allowed) || (altFmt == LiveFormat.M3U8 && "m3u8" in allowed) ->
+                client.liveUrl(acc, channel.id, altFmt)
+            _accountInfo.value?.streamBase != null && _accountInfo.value?.streamBase != acc.server ->
+                client.liveUrl(acc, channel.id, primaryFmt, _accountInfo.value?.streamBase)
+            else -> channel.directSource
+        }
+        return PlayRequest(
+            url = primaryUrl,
+            fallbackUrl = fallbackUrl?.takeIf { it != primaryUrl },
+            title = if (channel.num > 0) "${channel.num} · ${channel.title}" else channel.title,
+            subtitle = channel.quality.name.takeIf { it != "NONE" }.orEmpty(),
+            resumeMs = 0L,
+            userAgent = acc.effectiveUserAgent,
+            live = true,
+            epg = epg,
+        )
+    }
+
+    fun buildMoviePlayRequest(movie: Movie, resumeMs: Long = 0L): PlayRequest? {
+        val acc = _account.value ?: return null
+        val primaryUrl = client.movieUrl(acc, movie.id, movie.extension)
+        val fallbackUrl = movie.directSource
+            ?: _accountInfo.value?.streamBase?.takeIf { it != acc.server }?.let { client.movieUrl(acc, movie.id, movie.extension, it) }
+        return PlayRequest(
+            url = primaryUrl,
+            fallbackUrl = fallbackUrl?.takeIf { it != primaryUrl },
+            title = movie.title,
+            subtitle = movie.year,
+            resumeMs = resumeMs,
+            userAgent = acc.effectiveUserAgent,
+            live = false,
+        )
+    }
+
+    fun buildEpisodePlayRequest(series: Series, episode: Episode, resumeMs: Long = 0L): PlayRequest? {
+        val acc = _account.value ?: return null
+        val primaryUrl = client.episodeUrl(acc, episode.id, episode.extension)
+        val fallbackUrl = episode.directSource
+            ?: _accountInfo.value?.streamBase?.takeIf { it != acc.server }?.let { client.episodeUrl(acc, episode.id, episode.extension, it) }
+        return PlayRequest(
+            url = primaryUrl,
+            fallbackUrl = fallbackUrl?.takeIf { it != primaryUrl },
+            title = series.title,
+            subtitle = "T${episode.season} E${episode.number} · ${episode.title}",
+            resumeMs = resumeMs,
+            userAgent = acc.effectiveUserAgent,
+            live = false,
+        )
+    }
+
+    companion object {
+        private const val KEY_ACCOUNT = "account_json"
+        private const val KEY_PREFS = "display_prefs_json"
+        private const val KEY_PARENTAL = "parental_cfg"
+        private const val KEY_ACTIVE_PROFILE = "active_profile_id"
+        private const val CATALOG_TTL_MS = 6L * 3_600_000L
+    }
+}

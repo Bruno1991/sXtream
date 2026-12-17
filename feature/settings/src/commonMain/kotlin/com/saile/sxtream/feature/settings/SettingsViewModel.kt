@@ -1,0 +1,241 @@
+package com.saile.sxtream.feature.settings
+
+import com.saile.sxtream.core.common.AppResult
+import com.saile.sxtream.core.model.Account
+import com.saile.sxtream.core.model.AccountInfo
+import com.saile.sxtream.core.model.DisplayPrefs
+import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.Profile
+import com.saile.sxtream.core.model.SortOrder
+import com.saile.sxtream.core.model.UserAgentPreset
+import com.saile.sxtream.core.model.ViewMode
+import com.saile.sxtream.core.parental.ParentalConfig
+import com.saile.sxtream.core.xtream.parseServerInput
+import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+enum class PinDialogMode { NONE, CREATE, VERIFY }
+
+data class SettingsUiState(
+    val profiles: List<Profile> = emptyList(),
+    val activeProfile: Profile = Profile.MAIN,
+    val server: String = "",
+    val username: String = "",
+    val password: String = "",
+    val userAgent: String = UserAgentPreset.DEFAULT_UA,
+    val accountInfo: AccountInfo? = null,
+    val prefs: DisplayPrefs = DisplayPrefs(),
+    val parental: ParentalConfig = ParentalConfig(),
+    val parentalUnlocked: Boolean = false,
+    val advancedExpanded: Boolean = false,
+    val testing: Boolean = false,
+    val feedback: String? = null,
+    val error: String? = null,
+    val pinDialogMode: PinDialogMode = PinDialogMode.NONE,
+    val pinInput: String = "",
+)
+
+class SettingsViewModel(
+    private val session: SXtreamSession,
+) {
+    private val _state = MutableStateFlow(buildSnapshot())
+    val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    private fun buildSnapshot(): SettingsUiState {
+        val acc = session.account.value
+        return SettingsUiState(
+            profiles = session.profiles.value,
+            activeProfile = session.activeProfile.value,
+            server = acc?.server.orEmpty(),
+            username = acc?.username.orEmpty(),
+            password = acc?.password.orEmpty(),
+            userAgent = acc?.effectiveUserAgent ?: UserAgentPreset.DEFAULT_UA,
+            accountInfo = session.accountInfo.value,
+            prefs = session.prefs.value,
+            parental = session.parental.value,
+            parentalUnlocked = session.parentalPolicy.isTemporarilyUnlocked(),
+        )
+    }
+
+    fun refresh() {
+        val snap = buildSnapshot()
+        _state.update {
+            snap.copy(
+                advancedExpanded = it.advancedExpanded,
+                feedback = it.feedback,
+            )
+        }
+    }
+
+    fun onServerChange(value: String) {
+        val parsed = runCatching { parseServerInput(value) }.getOrNull()
+        if (parsed != null && parsed.username.isNotBlank() && parsed.password.isNotBlank()) {
+            _state.update {
+                it.copy(
+                    server = parsed.server,
+                    username = parsed.username,
+                    password = parsed.password,
+                    feedback = "Credenciais preenchidas a partir do link M3U.",
+                    error = null,
+                )
+            }
+        } else {
+            _state.update { it.copy(server = value, error = null) }
+        }
+    }
+
+    fun onUsernameChange(value: String) = _state.update { it.copy(username = value, error = null) }
+    fun onPasswordChange(value: String) = _state.update { it.copy(password = value, error = null) }
+
+    fun onUserAgentPresetChange(preset: UserAgentPreset) =
+        _state.update { it.copy(userAgent = preset.value, error = null) }
+
+    fun onUserAgentChange(value: String) =
+        _state.update { it.copy(userAgent = value, error = null) }
+
+    fun toggleAdvanced() {
+        val cfg = session.parental.value
+        if (!_state.value.advancedExpanded && cfg.enabled && cfg.protectSettings && cfg.pinHash != null && !session.parentalPolicy.isTemporarilyUnlocked()) {
+            _state.update { it.copy(pinDialogMode = PinDialogMode.VERIFY, pinInput = "", error = null) }
+            return
+        }
+        _state.update { it.copy(advancedExpanded = !it.advancedExpanded, error = null) }
+    }
+
+    suspend fun testAndSaveAccount(): Boolean {
+        val cur = _state.value
+        if (cur.server.isBlank() || cur.username.isBlank() || cur.password.isBlank()) {
+            _state.update { it.copy(error = "Preencha servidor, usuário e senha.") }
+            return false
+        }
+        _state.update { it.copy(testing = true, error = null, feedback = null) }
+        val account = Account(
+            server = cur.server.trim(),
+            username = cur.username.trim(),
+            password = cur.password,
+            userAgent = cur.userAgent.trim(),
+        )
+        return when (val res = session.saveAccount(account)) {
+            is AppResult.Ok -> {
+                _state.update {
+                    it.copy(
+                        testing = false,
+                        accountInfo = res.value,
+                        feedback = "Conexão validada e dados salvos.",
+                        error = null,
+                    )
+                }
+                true
+            }
+            is AppResult.Err -> {
+                _state.update { it.copy(testing = false, error = res.error.message, feedback = null) }
+                false
+            }
+        }
+    }
+
+    fun logout() {
+        session.logout()
+        _state.value = buildSnapshot().copy(feedback = "Conta desconectada.")
+    }
+
+    fun setLiveFormat(format: LiveFormat) {
+        val updated = session.prefs.value.copy(liveFormat = format)
+        session.savePrefs(updated)
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    fun setDefaultViewMode(mode: ViewMode) {
+        val updated = session.prefs.value.copy(liveViewMode = mode, vodViewMode = mode, seriesViewMode = mode)
+        session.savePrefs(updated)
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    fun setSortOrder(order: SortOrder) {
+        val updated = session.prefs.value.copy(sortOrder = order)
+        session.savePrefs(updated)
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    // ---------- Controle Parental ----------
+
+    fun openCreatePinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.CREATE, pinInput = "", error = null) }
+    fun openVerifyPinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.VERIFY, pinInput = "", error = null) }
+    fun dismissPinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.NONE, pinInput = "", error = null) }
+
+    fun onPinInputChange(value: String) {
+        _state.update { it.copy(pinInput = value.filter { ch -> ch.isDigit() }.take(8), error = null) }
+    }
+
+    fun submitPinDialog() {
+        val cur = _state.value
+        when (cur.pinDialogMode) {
+            PinDialogMode.CREATE -> {
+                val err = session.setPin(cur.pinInput)
+                if (err != null) {
+                    _state.update { it.copy(error = err) }
+                } else {
+                    _state.update {
+                        it.copy(
+                            parental = session.parental.value,
+                            parentalUnlocked = false,
+                            pinDialogMode = PinDialogMode.NONE,
+                            pinInput = "",
+                            feedback = "PIN parental configurado.",
+                            error = null,
+                        )
+                    }
+                }
+            }
+            PinDialogMode.VERIFY -> {
+                when (val res = session.verifyPin(cur.pinInput)) {
+                    is AppResult.Ok -> {
+                        _state.update {
+                            it.copy(
+                                parentalUnlocked = true,
+                                advancedExpanded = true,
+                                pinDialogMode = PinDialogMode.NONE,
+                                pinInput = "",
+                                feedback = "Controle parental desbloqueado temporariamente.",
+                                error = null,
+                            )
+                        }
+                    }
+                    is AppResult.Err -> _state.update { it.copy(error = res.error.message, pinInput = "") }
+                }
+            }
+            PinDialogMode.NONE -> Unit
+        }
+    }
+
+    fun updateParental(transform: (ParentalConfig) -> ParentalConfig) {
+        val next = transform(session.parental.value)
+        session.saveParental(next)
+        _state.update { it.copy(parental = next, parentalUnlocked = session.parentalPolicy.isTemporarilyUnlocked()) }
+    }
+
+    fun lockParentalNow() {
+        session.parentalPolicy.lockNow()
+        _state.update { it.copy(parentalUnlocked = false, feedback = "Controle parental bloqueado.") }
+    }
+
+    // ---------- Privacidade ----------
+
+    fun clearHistory() {
+        session.userData.clearProgress(session.activeProfile.value.id)
+        _state.update { it.copy(feedback = "Histórico do perfil atual limpo.") }
+    }
+
+    fun clearFavorites() {
+        session.userData.clearFavorites(session.activeProfile.value.id)
+        _state.update { it.copy(feedback = "Favoritos do perfil atual limpos.") }
+    }
+
+    fun clearCatalogCache() {
+        session.catalog.clearAll()
+        _state.update { it.copy(feedback = "Cache do catálogo limpo.") }
+    }
+}
