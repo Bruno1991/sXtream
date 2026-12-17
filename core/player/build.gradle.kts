@@ -17,5 +17,8 @@ kotlin {
             implementation(libs.media3.session)
             implementation(libs.kotlinx.coroutines.android)
         }
+        desktopMain.dependencies {
+            api(libs.vlcj)
+        }
     }
 }
