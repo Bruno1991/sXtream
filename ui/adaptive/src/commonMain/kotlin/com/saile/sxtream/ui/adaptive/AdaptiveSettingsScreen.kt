@@ -1,0 +1,286 @@
+package com.saile.sxtream.ui.adaptive
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.SortOrder
+import com.saile.sxtream.core.model.UserAgentPreset
+import com.saile.sxtream.core.model.ViewMode
+import com.saile.sxtream.feature.settings.PinDialogMode
+import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.ui.design.AvatarImage
+import com.saile.sxtream.ui.design.SlatePalette
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdaptiveSettingsScreen(
+    vm: SettingsViewModel,
+    versionName: String,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    onOpenProfiles: () -> Unit,
+    onLoggedOut: () -> Unit,
+) {
+    val state by vm.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { vm.refresh() }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // 1. Perfis primeiro (evita abrir teclado ao entrar em Ajustes)
+            item(key = "set_profiles") {
+                AdaptiveSettingsCard(title = "Perfis") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AvatarImage(
+                                avatar = state.activeProfile.avatar,
+                                contentDescription = state.activeProfile.name,
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Column {
+                                Text(state.activeProfile.name, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${state.profiles.size} perfil(is)",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        Button(onClick = onOpenProfiles) { Text("Gerenciar") }
+                    }
+                }
+            }
+
+            // 2. Dados Xtream (Testar e salvar ao lado de Sair)
+            item(key = "set_xtream") {
+                AdaptiveSettingsCard(title = "Dados Xtream") {
+                    AdaptiveTextField(state.server, vm::onServerChange, "Servidor ou link M3U")
+                    AdaptiveTextField(state.username, vm::onUsernameChange, "Usuário")
+                    AdaptiveTextField(state.password, vm::onPasswordChange, "Senha", isPassword = true)
+
+                    state.accountInfo?.let { info ->
+                        Text(
+                            text = "Status: ${info.statusLabel} · Conexões: ${info.activeConnections}/${info.maxConnections}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    state.feedback?.let { Text(it, color = SlatePalette.Success, fontSize = 13.sp) }
+                    state.error?.let { Text(it, color = SlatePalette.Danger, fontSize = 13.sp) }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { scope.launch { vm.testAndSaveAccount() } },
+                            enabled = !state.testing,
+                        ) {
+                            Text(if (state.testing) "Validando..." else "Testar e salvar")
+                        }
+                        Button(
+                            onClick = {
+                                vm.logout()
+                                onLoggedOut()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = SlatePalette.Danger),
+                        ) {
+                            Text("Sair")
+                        }
+                    }
+                }
+            }
+
+            // 3. Avançado recolhível
+            item(key = "set_adv_toggle") {
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = vm::toggleAdvanced),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Avançado", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                "Reprodução, controle parental, User-Agent, tema e privacidade",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Text(
+                            text = if (state.advancedExpanded) "Recolher ▲" else "Expandir ▼",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+
+            if (state.advancedExpanded) {
+                item(key = "adv_playback") {
+                    AdaptiveSettingsCard(title = "Reprodução e Aparência") {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AdaptiveChipButton("MPEG-TS (.ts)", state.prefs.liveFormat == LiveFormat.TS, { vm.setLiveFormat(LiveFormat.TS) })
+                            AdaptiveChipButton("HLS (.m3u8)", state.prefs.liveFormat == LiveFormat.M3U8, { vm.setLiveFormat(LiveFormat.M3U8) })
+                            AdaptiveChipButton(if (darkTheme) "Tema: Escuro" else "Tema: Claro", darkTheme, onToggleTheme)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AdaptiveChipButton("Grade", state.prefs.vodViewMode == ViewMode.GRID, { vm.setDefaultViewMode(ViewMode.GRID) })
+                            AdaptiveChipButton("Lista", state.prefs.vodViewMode == ViewMode.LIST, { vm.setDefaultViewMode(ViewMode.LIST) })
+                            AdaptiveChipButton("Painel", state.prefs.sortOrder == SortOrder.PANEL, { vm.setSortOrder(SortOrder.PANEL) })
+                            AdaptiveChipButton("A–Z", state.prefs.sortOrder == SortOrder.NAME, { vm.setSortOrder(SortOrder.NAME) })
+                            AdaptiveChipButton("Recentes", state.prefs.sortOrder == SortOrder.RECENT, { vm.setSortOrder(SortOrder.RECENT) })
+                        }
+                    }
+                }
+
+                item(key = "adv_parental") {
+                    AdaptiveSettingsCard(title = "Controle parental") {
+                        val hasPin = state.parental.pinHash != null
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = vm::openCreatePinDialog) {
+                                Text(if (hasPin) "Alterar PIN" else "Configurar PIN")
+                            }
+                            if (hasPin) {
+                                OutlinedButton(onClick = {
+                                    if (state.parentalUnlocked) vm.lockParentalNow() else vm.openVerifyPinDialog()
+                                }) {
+                                    Text(if (state.parentalUnlocked) "Bloquear agora" else "Desbloquear")
+                                }
+                            }
+                        }
+                        if (hasPin) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AdaptiveChipButton(
+                                    "Bloquear adulto: ${if (state.parental.lockAdult) "SIM" else "NÃO"}",
+                                    state.parental.lockAdult,
+                                    { vm.updateParental { it.copy(lockAdult = !it.lockAdult) } },
+                                )
+                                AdaptiveChipButton(
+                                    "Proteger ajustes: ${if (state.parental.protectSettings) "SIM" else "NÃO"}",
+                                    state.parental.protectSettings,
+                                    { vm.updateParental { it.copy(protectSettings = !it.protectSettings) } },
+                                )
+                                AdaptiveChipButton(
+                                    "Ocultar bloqueados: ${if (state.parental.hideLocked) "SIM" else "NÃO"}",
+                                    state.parental.hideLocked,
+                                    { vm.updateParental { it.copy(hideLocked = !it.hideLocked) } },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "adv_ua") {
+                    AdaptiveSettingsCard(title = "User-Agent") {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            UserAgentPreset.entries.forEach { preset ->
+                                AdaptiveChipButton(
+                                    preset.label.substringBefore(" "),
+                                    state.userAgent == preset.value,
+                                    { vm.onUserAgentPresetChange(preset) },
+                                )
+                            }
+                        }
+                        AdaptiveTextField(state.userAgent, vm::onUserAgentChange, "User-Agent personalizado")
+                    }
+                }
+
+                item(key = "adv_privacy") {
+                    AdaptiveSettingsCard(title = "Privacidade e cache") {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = vm::clearHistory) { Text("Limpar histórico") }
+                            OutlinedButton(onClick = vm::clearFavorites) { Text("Limpar favoritos") }
+                            OutlinedButton(onClick = vm::clearCatalogCache) { Text("Limpar cache") }
+                        }
+                    }
+                }
+            }
+
+            // 4. Sobre (apenas nome sXtream, sem logo)
+            item(key = "set_about") {
+                AdaptiveSettingsCard(title = "Sobre") {
+                    Text("sXtream · Versão $versionName", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Cliente nativo Xtream Codes em Kotlin Multiplatform + Compose + Media3.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        }
+
+        if (state.pinDialogMode != PinDialogMode.NONE) {
+            AdaptivePinDialog(
+                title = if (state.pinDialogMode == PinDialogMode.CREATE) "Definir PIN parental" else "Digite o PIN parental",
+                pin = state.pinInput,
+                error = state.error,
+                onPinChange = vm::onPinInputChange,
+                onConfirm = vm::submitPinDialog,
+                onDismiss = vm::dismissPinDialog,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveSettingsCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            content()
+        }
+    }
+}
