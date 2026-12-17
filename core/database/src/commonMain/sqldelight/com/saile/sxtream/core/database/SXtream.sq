@@ -1,0 +1,175 @@
+-- Esquema local offline-first do sXtream (SQLite compatível com Android API 23+ e JVM Desktop).
+
+CREATE TABLE category_entity (
+    id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    raw_name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    parent_id TEXT NOT NULL DEFAULT '',
+    adult INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, id)
+);
+
+CREATE TABLE media_item_entity (
+    item_key TEXT NOT NULL PRIMARY KEY,
+    id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    raw_name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    category_ids TEXT NOT NULL DEFAULT '',
+    icon_url TEXT NOT NULL DEFAULT '',
+    adult INTEGER NOT NULL DEFAULT 0,
+    added_millis INTEGER NOT NULL DEFAULT 0,
+    num INTEGER NOT NULL DEFAULT 0,
+    search_text TEXT NOT NULL DEFAULT '',
+    extra_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX idx_media_kind ON media_item_entity(kind);
+
+-- FTS4 para busca rápida sem acentos em 50k+ itens (suportado nativamente no Android API 23+ e JVM).
+CREATE VIRTUAL TABLE media_fts USING fts4(
+    item_key,
+    kind,
+    search_text,
+    tokenize=unicode61
+);
+
+CREATE TABLE profile_entity (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    avatar TEXT NOT NULL,
+    kids INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE favorite_entity (
+    profile_id TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    icon_url TEXT NOT NULL DEFAULT '',
+    added_at_millis INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, item_key)
+);
+
+CREATE TABLE progress_entity (
+    profile_id TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    icon_url TEXT NOT NULL DEFAULT '',
+    episode_json TEXT,
+    position_ms INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    completed INTEGER NOT NULL DEFAULT 0,
+    updated_at_millis INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, item_key)
+);
+
+CREATE TABLE epg_entity (
+    channel_id TEXT NOT NULL,
+    start_millis INTEGER NOT NULL,
+    end_millis INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (channel_id, start_millis)
+);
+
+CREATE TABLE sync_changelog (
+    seq INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    record_id TEXT NOT NULL,
+    record_type TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    hlc TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE cache_meta (
+    cache_key TEXT NOT NULL PRIMARY KEY,
+    updated_at_millis INTEGER NOT NULL
+);
+
+-- Queries de categorias
+upsertCategory:
+INSERT OR REPLACE INTO category_entity(id, kind, raw_name, title, parent_id, adult)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectCategoriesByKind:
+SELECT * FROM category_entity WHERE kind = ? ORDER BY rowid ASC;
+
+deleteCategoriesByKind:
+DELETE FROM category_entity WHERE kind = ?;
+
+-- Queries de mídia e busca FTS
+upsertMediaItem:
+INSERT OR REPLACE INTO media_item_entity(item_key, id, kind, raw_name, title, category_ids, icon_url, adult, added_millis, num, search_text, extra_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteFtsByKey:
+DELETE FROM media_fts WHERE item_key = ?;
+
+insertFts:
+INSERT INTO media_fts(item_key, kind, search_text) VALUES (?, ?, ?);
+
+deleteMediaByKind:
+DELETE FROM media_item_entity WHERE kind = ?;
+
+deleteFtsByKind:
+DELETE FROM media_fts WHERE kind = ?;
+
+selectMediaByKind:
+SELECT * FROM media_item_entity WHERE kind = ? ORDER BY num ASC, rowid ASC LIMIT ? OFFSET ?;
+
+searchMediaFts:
+SELECT m.* FROM media_item_entity m
+INNER JOIN media_fts f ON m.item_key = f.item_key
+WHERE f.search_text MATCH ?
+LIMIT ?;
+
+-- Queries de perfis
+upsertProfile:
+INSERT OR REPLACE INTO profile_entity(id, name, avatar, kids, sort_order)
+VALUES (?, ?, ?, ?, ?);
+
+selectAllProfiles:
+SELECT * FROM profile_entity ORDER BY sort_order ASC, name ASC;
+
+deleteProfile:
+DELETE FROM profile_entity WHERE id = ?;
+
+-- Queries de favoritos e progresso
+upsertFavorite:
+INSERT OR REPLACE INTO favorite_entity(profile_id, item_key, kind, item_id, title, icon_url, added_at_millis)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectFavoritesByProfile:
+SELECT * FROM favorite_entity WHERE profile_id = ? ORDER BY added_at_millis DESC;
+
+deleteFavorite:
+DELETE FROM favorite_entity WHERE profile_id = ? AND item_key = ?;
+
+upsertProgress:
+INSERT OR REPLACE INTO progress_entity(profile_id, item_key, kind, item_id, title, icon_url, episode_json, position_ms, duration_ms, completed, updated_at_millis)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectProgressByProfile:
+SELECT * FROM progress_entity WHERE profile_id = ? ORDER BY updated_at_millis DESC LIMIT ?;
+
+-- Queries de EPG
+upsertEpg:
+INSERT OR REPLACE INTO epg_entity(channel_id, start_millis, end_millis, title, description)
+VALUES (?, ?, ?, ?, ?);
+
+selectEpgForChannel:
+SELECT * FROM epg_entity WHERE channel_id = ? AND end_millis >= ? ORDER BY start_millis ASC LIMIT ?;
+
+-- Cache meta
+upsertCacheMeta:
+INSERT OR REPLACE INTO cache_meta(cache_key, updated_at_millis) VALUES (?, ?);
+
+selectCacheMeta:
+SELECT updated_at_millis FROM cache_meta WHERE cache_key = ?;
