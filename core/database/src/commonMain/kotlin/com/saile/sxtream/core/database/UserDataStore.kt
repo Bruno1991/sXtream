@@ -1,0 +1,209 @@
+package com.saile.sxtream.core.database
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.saile.sxtream.core.model.AvatarId
+import com.saile.sxtream.core.model.EpgEntry
+import com.saile.sxtream.core.model.EpisodeRef
+import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.MediaKind
+import com.saile.sxtream.core.model.PlaybackProgress
+import com.saile.sxtream.core.model.Profile
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Repositório local de perfis, favoritos, progresso e EPG sobre SQLDelight. */
+class UserDataStore(
+    private val db: SXtreamDatabase,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val q = db.sXtreamQueries
+    private val json = Json { ignoreUnknownKeys = true }
+
+    // ---------- Perfis ----------
+
+    fun ensureMainProfile() {
+        val existing = q.selectAllProfiles().executeAsList()
+        if (existing.none { it.id == Profile.MAIN_ID }) {
+            upsertProfile(Profile.MAIN)
+        }
+    }
+
+    fun getProfiles(): List<Profile> {
+        ensureMainProfile()
+        return q.selectAllProfiles().executeAsList().map(::toProfile)
+    }
+
+    fun observeProfiles(): Flow<List<Profile>> {
+        ensureMainProfile()
+        return q.selectAllProfiles().asFlow().mapToList(io).map { it.map(::toProfile) }
+    }
+
+    fun upsertProfile(profile: Profile) {
+        q.upsertProfile(
+            id = profile.id,
+            name = profile.name.trim().ifEmpty { "Perfil" },
+            avatar = profile.avatar.resourceKey,
+            kids = if (profile.kids) 1L else 0L,
+            sort_order = profile.sortOrder.toLong(),
+        )
+    }
+
+    fun deleteProfile(profileId: String) {
+        if (profileId == Profile.MAIN_ID) return
+        q.deleteProfile(profileId)
+    }
+
+    // ---------- Favoritos ----------
+
+    fun observeFavorites(profileId: String): Flow<List<Favorite>> =
+        q.selectFavoritesByProfile(profileId).asFlow().mapToList(io).map { rows ->
+            rows.map { r ->
+                Favorite(
+                    profileId = r.profile_id,
+                    itemKey = r.item_key,
+                    kind = MediaKind.valueOf(r.kind),
+                    itemId = r.item_id,
+                    title = r.title,
+                    iconUrl = r.icon_url,
+                    addedAtMillis = r.added_at_millis,
+                )
+            }
+        }
+
+    fun getFavorites(profileId: String): List<Favorite> =
+        q.selectFavoritesByProfile(profileId).executeAsList().map { r ->
+            Favorite(
+                profileId = r.profile_id,
+                itemKey = r.item_key,
+                kind = MediaKind.valueOf(r.kind),
+                itemId = r.item_id,
+                title = r.title,
+                iconUrl = r.icon_url,
+                addedAtMillis = r.added_at_millis,
+            )
+        }
+
+    fun toggleFavorite(favorite: Favorite): Boolean {
+        val exists = getFavorites(favorite.profileId).any { it.itemKey == favorite.itemKey }
+        if (exists) {
+            q.deleteFavorite(favorite.profileId, favorite.itemKey)
+            return false
+        }
+        q.upsertFavorite(
+            profile_id = favorite.profileId,
+            item_key = favorite.itemKey,
+            kind = favorite.kind.name,
+            item_id = favorite.itemId,
+            title = favorite.title,
+            icon_url = favorite.iconUrl,
+            added_at_millis = favorite.addedAtMillis,
+        )
+        return true
+    }
+
+    fun isFavorite(profileId: String, itemKey: String): Boolean =
+        getFavorites(profileId).any { it.itemKey == itemKey }
+
+    fun clearFavorites(profileId: String) {
+        q.transaction {
+            for (fav in getFavorites(profileId)) {
+                q.deleteFavorite(profileId, fav.itemKey)
+            }
+        }
+    }
+
+    // ---------- Progresso / Continuar assistindo ----------
+
+    fun observeProgress(profileId: String, limit: Long = 40L): Flow<List<PlaybackProgress>> =
+        q.selectProgressByProfile(profileId, limit).asFlow().mapToList(io).map { rows ->
+            rows.map(::toProgress)
+        }
+
+    fun getProgress(profileId: String, limit: Long = 60L): List<PlaybackProgress> =
+        q.selectProgressByProfile(profileId, limit).executeAsList().map(::toProgress)
+
+    fun getProgressItem(profileId: String, itemKey: String): PlaybackProgress? =
+        getProgress(profileId, limit = 200L).firstOrNull { it.itemKey == itemKey }
+
+    fun clearProgress(profileId: String) {
+        q.deleteProgressByProfile(profileId)
+    }
+
+    fun saveProgress(progress: PlaybackProgress) {
+        val epJson = progress.episode?.let { json.encodeToString(it) }
+        q.upsertProgress(
+            profile_id = progress.profileId,
+            item_key = progress.itemKey,
+            kind = progress.kind.name,
+            item_id = progress.itemId,
+            title = progress.title,
+            icon_url = progress.iconUrl,
+            episode_json = epJson,
+            position_ms = progress.positionMs,
+            duration_ms = progress.durationMs,
+            completed = if (progress.completed) 1L else 0L,
+            updated_at_millis = progress.updatedAtMillis,
+        )
+    }
+
+    // ---------- EPG ----------
+
+    fun saveEpgEntries(entries: List<EpgEntry>) {
+        if (entries.isEmpty()) return
+        q.transaction {
+            for (e in entries) {
+                q.upsertEpg(
+                    channel_id = e.channelId,
+                    start_millis = e.startMillis,
+                    end_millis = e.endMillis,
+                    title = e.title,
+                    description = e.description,
+                )
+            }
+        }
+    }
+
+    fun getEpgForChannel(channelId: String, fromMillis: Long, limit: Long = 8L): List<EpgEntry> =
+        q.selectEpgForChannel(channelId, fromMillis, limit).executeAsList().map { r ->
+            EpgEntry(
+                channelId = r.channel_id,
+                title = r.title,
+                description = r.description,
+                startMillis = r.start_millis,
+                endMillis = r.end_millis,
+            )
+        }
+
+    // ---------- Cache Meta ----------
+
+    fun setCacheUpdatedAt(key: String, millis: Long) = q.upsertCacheMeta(key, millis)
+
+    fun getCacheUpdatedAt(key: String): Long? = q.selectCacheMeta(key).executeAsOneOrNull()
+
+    private fun toProfile(r: Profile_entity): Profile = Profile(
+        id = r.id,
+        name = r.name,
+        avatar = AvatarId.fromKey(r.avatar),
+        kids = r.kids != 0L,
+        sortOrder = r.sort_order.toInt(),
+    )
+
+    private fun toProgress(r: Progress_entity): PlaybackProgress = PlaybackProgress(
+        profileId = r.profile_id,
+        itemKey = r.item_key,
+        kind = MediaKind.valueOf(r.kind),
+        itemId = r.item_id,
+        title = r.title,
+        iconUrl = r.icon_url,
+        episode = r.episode_json?.let { runCatching { json.decodeFromString<EpisodeRef>(it) }.getOrNull() },
+        positionMs = r.position_ms,
+        durationMs = r.duration_ms,
+        completed = r.completed != 0L,
+        updatedAtMillis = r.updated_at_millis,
+    )
+}

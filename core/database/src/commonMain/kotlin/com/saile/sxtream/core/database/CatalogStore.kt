@@ -3,12 +3,32 @@ package com.saile.sxtream.core.database
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.saile.sxtream.core.model.Category
+import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.MediaKind
+import com.saile.sxtream.core.model.Movie
+import com.saile.sxtream.core.model.Quality
+import com.saile.sxtream.core.model.Series
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+private data class MediaExtra(
+    val epgChannelId: String = "",
+    val quality: Quality = Quality.NONE,
+    val archiveDays: Int = 0,
+    val year: String = "",
+    val rating: Double = 0.0,
+    val extension: String = "mp4",
+    val plot: String = "",
+    val backdropUrl: String = "",
+    val directSource: String? = null,
+)
 
 /** Operações transacionais em lote e busca FTS sem acento sobre o banco local SQLDelight. */
 class CatalogStore(
@@ -16,6 +36,7 @@ class CatalogStore(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val q = db.sXtreamQueries
+    private val json = Json { ignoreUnknownKeys = true }
 
     fun replaceCategories(kind: MediaKind, categories: List<Category>) {
         q.transaction {
@@ -32,6 +53,18 @@ class CatalogStore(
             }
         }
     }
+
+    fun getCategories(kind: MediaKind): List<Category> =
+        q.selectCategoriesByKind(kind.name).executeAsList().map { r ->
+            Category(
+                id = r.id,
+                kind = kind,
+                rawName = r.raw_name,
+                title = r.title,
+                parentId = r.parent_id,
+                adult = r.adult != 0L,
+            )
+        }
 
     fun observeCategories(kind: MediaKind): Flow<List<Category>> =
         q.selectCategoriesByKind(kind.name).asFlow().mapToList(io).map { rows ->
@@ -52,6 +85,27 @@ class CatalogStore(
             q.deleteMediaByKind(kind.name)
             q.deleteFtsByKind(kind.name)
             for (item in items) {
+                val extra = when (item) {
+                    is LiveChannel -> MediaExtra(
+                        epgChannelId = item.epgChannelId,
+                        quality = item.quality,
+                        archiveDays = item.archiveDays,
+                        directSource = item.directSource,
+                    )
+                    is Movie -> MediaExtra(
+                        year = item.year,
+                        rating = item.rating,
+                        extension = item.extension,
+                        quality = item.quality,
+                        directSource = item.directSource,
+                    )
+                    is Series -> MediaExtra(
+                        year = item.year,
+                        rating = item.rating,
+                        plot = item.plot,
+                        backdropUrl = item.backdropUrl,
+                    )
+                }
                 q.upsertMediaItem(
                     item_key = item.key,
                     id = item.id,
@@ -64,18 +118,90 @@ class CatalogStore(
                     added_millis = item.addedMillis,
                     num = item.num.toLong(),
                     search_text = item.searchText,
-                    extra_json = "{}",
+                    extra_json = json.encodeToString(extra),
                 )
                 q.insertFts(item.key, item.kind.name, item.searchText)
             }
         }
     }
 
+    fun getMediaItems(kind: MediaKind, limit: Long = 5000L, offset: Long = 0L): List<MediaItem> =
+        q.selectMediaByKind(kind.name, limit, offset).executeAsList().map(::toMediaItem)
+
     /** Busca FTS4 por prefixo em texto já normalizado sem acentos. */
-    fun searchTitles(normalizedQuery: String, limit: Long = 100L): List<String> {
+    fun searchItems(normalizedQuery: String, limit: Long = 100L): List<MediaItem> {
         val terms = normalizedQuery.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return emptyList()
         val ftsQuery = terms.joinToString(" ") { "${it.replace("\"", "")}*" }
-        return q.searchMediaFts(ftsQuery, limit).executeAsList().map { it.title }
+        return q.searchMediaFts(ftsQuery, limit).executeAsList().map(::toMediaItem)
+    }
+
+    fun searchTitles(normalizedQuery: String, limit: Long = 100L): List<String> =
+        searchItems(normalizedQuery, limit).map { it.title }
+
+    fun clearAll() {
+        q.transaction {
+            for (kind in MediaKind.entries) {
+                q.deleteCategoriesByKind(kind.name)
+                q.deleteMediaByKind(kind.name)
+                q.deleteFtsByKind(kind.name)
+            }
+        }
+    }
+
+    private fun toMediaItem(r: Media_item_entity): MediaItem {
+        val cats = r.category_ids.split(',').filter { it.isNotBlank() }
+        val extra = runCatching { json.decodeFromString<MediaExtra>(r.extra_json) }.getOrDefault(MediaExtra())
+        return when (MediaKind.valueOf(r.kind)) {
+            MediaKind.LIVE -> LiveChannel(
+                key = r.item_key,
+                id = r.id,
+                rawName = r.raw_name,
+                title = r.title,
+                categoryIds = cats,
+                iconUrl = r.icon_url,
+                adult = r.adult != 0L,
+                addedMillis = r.added_millis,
+                num = r.num.toInt(),
+                searchText = r.search_text,
+                epgChannelId = extra.epgChannelId,
+                quality = extra.quality,
+                archiveDays = extra.archiveDays,
+                directSource = extra.directSource,
+            )
+            MediaKind.VOD -> Movie(
+                key = r.item_key,
+                id = r.id,
+                rawName = r.raw_name,
+                title = r.title,
+                categoryIds = cats,
+                iconUrl = r.icon_url,
+                adult = r.adult != 0L,
+                addedMillis = r.added_millis,
+                num = r.num.toInt(),
+                searchText = r.search_text,
+                year = extra.year,
+                rating = extra.rating,
+                extension = extra.extension,
+                quality = extra.quality,
+                directSource = extra.directSource,
+            )
+            MediaKind.SERIES -> Series(
+                key = r.item_key,
+                id = r.id,
+                rawName = r.raw_name,
+                title = r.title,
+                categoryIds = cats,
+                iconUrl = r.icon_url,
+                adult = r.adult != 0L,
+                addedMillis = r.added_millis,
+                num = r.num.toInt(),
+                searchText = r.search_text,
+                year = extra.year,
+                rating = extra.rating,
+                plot = extra.plot,
+                backdropUrl = extra.backdropUrl,
+            )
+        }
     }
 }

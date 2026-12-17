@@ -159,6 +159,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 selectProgressByProfile:
 SELECT * FROM progress_entity WHERE profile_id = ? ORDER BY updated_at_millis DESC LIMIT ?;
 
+deleteProgressByProfile:
+DELETE FROM progress_entity WHERE profile_id = ?;
+
 -- Queries de EPG
 upsertEpg:
 INSERT OR REPLACE INTO epg_entity(channel_id, start_millis, end_millis, title, description)
