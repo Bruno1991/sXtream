@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg_sTv_1_1" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#64727D" />
+            <stop offset="30%" stop-color="#333C44" />
+            <stop offset="100%" stop-color="#000000" />
+        </linearGradient>
+        <filter id="sh_sTv_1_1" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="9" stdDeviation="13" flood-color="#333C44" flood-opacity="0.85" />
+            <feDropShadow dx="0" dy="22" stdDeviation="29" flood-color="#000000" flood-opacity="0.65" />
+        </filter>
+    </defs>
+    <rect width="1024" height="1024" fill="url(#bg_sTv_1_1)" />
+    <g filter="url(#sh_sTv_1_1)">
+        <g transform="translate(512, 512) skewX(-14)">
+            <text x="0" y="81" font-family="&#39;Cocogoose&#39;, &#39;Cocogoose Pro&#39;, &#39;Montserrat&#39;, &#39;Inter&#39;, &#39;Arial Black&#39;, sans-serif" font-weight="900" font-style="italic" font-size="327" fill="#FFFFFF" text-anchor="middle" letter-spacing="-5">sTv</text>
+        </g>
+    </g>
+</svg>
