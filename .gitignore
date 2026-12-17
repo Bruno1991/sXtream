@@ -1,0 +1,23 @@
+# Gradle e build
+.gradle/
+**/build/
+local.properties
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.kotlin/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Segredos e chaves locais
+*.jks
+*.keystore
+.env
+.env.*
+
+# Prompt inicial de referência local
+PROMPT-sXtream-kotlin.md
