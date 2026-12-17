@@ -41,8 +41,10 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 ## Armadilhas registradas
 - **Gradle 8.14.3 + AGP 8.13.2 + JDK 17:** escolhido na Fase 0 (ADR 0001) para manter compatibilidade total com `androidTarget()`, Compose Multiplatform `1.10.3`, SQLDelight `2.4.1` e JDK 17 sem quebras de plugins Gradle 9.
 - **FTS4 no Android API 23:** escolhido no SQLDelight (ADR 0002) porque Android 6–8 em TV Boxes nem sempre trazem FTS5 compilado no SQLite nativo.
-- **Avatares em Compose Resources:** os 9 PNGs em `ui/design/src/commonMain/composeResources/drawable/` usam `snake_case` (`avatar_*.png`) e correspondem ao enum `AvatarId` em `core/model`.
+- **Avatares em Compose Resources:** os 9 PNGs em `ui/design/src/commonMain/composeResources/drawable/` usam `snake_case` (`avatar_*.png`) e correspondem ao enum `AvatarId` em `core/model` (`AvatarImage` em `ui/design`).
+- **Foco D-pad na TV:** `CenterLockedBringIntoViewSpec` + `dpadRepeatThrottle` (~100 ms) + `focusRestorer()` em `ui/tv/TvFocus.kt` garantem rolagem centralizada subindo/descendo sem saltos em TV Box e Fire Stick.
 
 ## Status das fases
 - **Fase 0 (Fundação):** concluída.
 - **Fase 1 (Core):** concluída e validada (`core/model`, `core/common`, `core/xtream`, `core/database`, `core/epg`, `core/security`, `core/parental`, `core/player`, `core/update`), com revisão de segurança e testes contra `mock-xtream`.
+- **Fase 2 (TV — Compose for TV + Media3 ExoPlayer + fluxo completo):** concluída e validada (`feature/*` ViewModels, `Media3PlayerController` com fallback TS/HLS e retry 401/403, Koin DI no Android, `ui/tv` completo, ícones mipmap/adaptativo e banner TV 16:9 gerados dos SVGs).
