@@ -63,7 +63,7 @@ class SXtreamSession(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     val parentalPolicy = ParentalPolicy(clock)
-    val pinLockout = PinLockout(clock)
+    val pinLockout = PinLockout(clock, vault)
 
     private val _account = MutableStateFlow<Account?>(loadAccount())
     val account: StateFlow<Account?> = _account.asStateFlow()

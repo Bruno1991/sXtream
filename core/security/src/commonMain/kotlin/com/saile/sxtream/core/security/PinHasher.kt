@@ -63,12 +63,26 @@ object PinHasher {
     }
 }
 
-/** Controle de tentativas de PIN usando relógio monotônico (adiantar o relógio do aparelho não encurta a espera). */
+/**
+ * Controle de tentativas de PIN. Dentro do processo usa o relógio monotônico (adiantar o relógio do aparelho não
+ * encurta a espera). Com [vault], tentativas e prazo sobrevivem a fechar o app: o prazo é gravado em hora de parede,
+ * porque o monotônico recomeça a cada processo.
+ */
 class PinLockout(
     private val clock: AppClock = SystemAppClock(),
+    private val vault: SecretVault? = null,
 ) {
     private var failures = 0
     private var lockedUntilMonotonic = 0L
+
+    init {
+        vault?.get(KEY)?.split('|')?.let { parts ->
+            failures = parts.getOrNull(0)?.toIntOrNull() ?: 0
+            val untilWall = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+            val left = (untilWall - clock.nowEpochMillis()).coerceIn(0L, MAX_WAIT_MS)
+            if (left > 0L) lockedUntilMonotonic = clock.monotonicMillis() + left
+        }
+    }
 
     fun remainingWaitMillis(): Long {
         val diff = lockedUntilMonotonic - clock.monotonicMillis()
@@ -77,21 +91,32 @@ class PinLockout(
 
     fun recordFailure(): Long {
         failures++
-        if (failures < FREE_ATTEMPTS) return 0L
+        if (failures < FREE_ATTEMPTS) {
+            persist(0L)
+            return 0L
+        }
         val exponent = (failures - FREE_ATTEMPTS).coerceAtMost(6)
         val wait = (BASE_WAIT_MS * (1L shl exponent)).coerceAtMost(MAX_WAIT_MS)
         lockedUntilMonotonic = clock.monotonicMillis() + wait
+        persist(wait)
         return wait
     }
 
     fun recordSuccess() {
         failures = 0
         lockedUntilMonotonic = 0L
+        vault?.remove(KEY)
+    }
+
+    private fun persist(wait: Long) {
+        val untilWall = if (wait > 0L) clock.nowEpochMillis() + wait else 0L
+        vault?.put(KEY, "$failures|$untilWall")
     }
 
     companion object {
         const val FREE_ATTEMPTS = 5
         const val BASE_WAIT_MS = 30_000L
         const val MAX_WAIT_MS = 15 * 60_000L
+        private const val KEY = "pin_lockout"
     }
 }
