@@ -152,20 +152,17 @@ class SettingsViewModel(
     }
 
     fun setLiveFormat(format: LiveFormat) {
-        val updated = session.prefs.value.copy(liveFormat = format)
-        session.savePrefs(updated)
+        val updated = session.updatePrefs { it.copy(liveFormat = format) }
         _state.update { it.copy(prefs = updated) }
     }
 
     fun setDefaultViewMode(mode: ViewMode) {
-        val updated = session.prefs.value.copy(liveViewMode = mode, vodViewMode = mode, seriesViewMode = mode)
-        session.savePrefs(updated)
+        val updated = session.updatePrefs { it.copy(liveViewMode = mode, vodViewMode = mode, seriesViewMode = mode) }
         _state.update { it.copy(prefs = updated) }
     }
 
     fun setSortOrder(order: SortOrder) {
-        val updated = session.prefs.value.copy(sortOrder = order)
-        session.savePrefs(updated)
+        val updated = session.updatePrefs { it.copy(sortOrder = order) }
         _state.update { it.copy(prefs = updated) }
     }
 
@@ -283,7 +280,7 @@ class SettingsViewModel(
     }
 
     fun clearCatalogCache() {
-        session.catalog.clearAll()
+        session.clearCatalog()
         _state.update { it.copy(feedback = "Cache do catálogo limpo.") }
     }
 }

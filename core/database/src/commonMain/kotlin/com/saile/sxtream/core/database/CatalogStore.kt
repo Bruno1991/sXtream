@@ -97,12 +97,14 @@ class CatalogStore(
      * Deixa o catálogo do tipo igual a [items] gravando só a diferença: o que entrou, saiu ou mudou.
      *
      * Grava em lotes curtos para não segurar o banco (a interface lê favoritos e progresso enquanto isso).
-     * [shouldContinue] é consultado dentro de cada transação: se a conta mudar no meio, para de gravar.
+     * [shouldContinue] é consultado dentro de cada transação: se a conta mudar ou o catálogo for apagado no meio,
+     * para de gravar. [onComplete] roda na última transação, só se tudo foi gravado.
      */
     fun syncMediaItems(
         kind: MediaKind,
         items: List<MediaItem>,
         shouldContinue: () -> Boolean = { true },
+        onComplete: () -> Unit = {},
     ): CatalogDiff {
         val saved = getMediaItems(kind).associateBy { it.key }
         val incoming = items.associateBy { it.key }
@@ -140,9 +142,12 @@ class CatalogStore(
         } && writeInBatches(added) { item ->
             insertItem(item)
             q.insertFts(item.key, item.kind.name, item.searchText)
-        }
+        } && q.transactionWithResult { shouldContinue().also { ok -> if (ok) onComplete() } }
         return CatalogDiff(added = added.size, updated = updated.size, removed = removed.size, complete = done)
     }
+
+    /** Executa [body] em uma transação só: quem estiver lendo vê tudo ou nada. */
+    fun <T> atomically(body: () -> T): T = q.transactionWithResult { body() }
 
     private fun insertItem(item: MediaItem) = q.upsertMediaItem(
         item_key = item.key,

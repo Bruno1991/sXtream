@@ -115,4 +115,50 @@ class CatalogSilentRefreshTest {
         delay(500)
         assertEquals(0, session.catalog.getMediaItems(MediaKind.LIVE).size)
     }
+
+    @Test
+    fun `limpar o cache durante a conferência não deixa catálogo pela metade`() = runBlocking {
+        panel.liveStreams = channels(3)
+        login()
+        live()
+        clock.now += 86_400_000L
+        panel.liveStreams = channels(4)
+        panel.gate = CompletableDeferred()
+        val before = panel.listRequests.get()
+        live()
+        withTimeout(5_000) { while (panel.listRequests.get() == before) delay(10) }
+
+        session.clearCatalog()
+        panel.gate?.complete(Unit)
+        delay(500)
+        assertEquals(0, session.catalog.getMediaItems(MediaKind.LIVE).size)
+        assertEquals(4, live().items.size)
+    }
+
+    @Test
+    fun `painel sem numeração mantém a ordem da lista`() = runBlocking {
+        fun list(vararg ids: Int) = ids.joinToString(prefix = "[", postfix = "]") {
+            """{"name":"Canal $it","stream_id":$it,"category_id":"1"}"""
+        }
+        panel.liveStreams = list(5, 2)
+        login()
+        live()
+        panel.liveStreams = list(9, 5, 2)
+        assertEquals(listOf("9", "5", "2"), live(force = true).items.map { it.id })
+    }
+
+    @Test
+    fun `painel fora do ar não recebe uma tentativa por tela aberta`() = runBlocking {
+        panel.liveStreams = channels(2)
+        login()
+        live()
+        clock.now += 86_400_000L
+        panel.liveCategories = "indisponível"
+        val before = panel.listRequests.get()
+        repeat(5) {
+            live()
+            delay(100)
+        }
+        assertEquals(before + 1, panel.listRequests.get())
+    }
 }

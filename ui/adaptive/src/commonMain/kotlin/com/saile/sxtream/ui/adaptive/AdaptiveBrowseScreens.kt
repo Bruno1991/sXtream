@@ -34,7 +34,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,7 +107,7 @@ fun AdaptiveLiveScreen(
                         "Nenhum canal encontrado."
                     },
                 )
-                else -> key(state.selectedCategoryId, state.query) {
+                else -> key(state.selectedCategoryId) {
                     LiveItems(state, vm::toggleFavorite) { onPlayChannel(it, state.visibleItems) }
                 }
             }
@@ -118,9 +121,21 @@ private fun LiveItems(
     onToggleFavorite: (LiveChannel) -> Unit,
     onPlay: (LiveChannel) -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    var lastQuery by rememberSaveable { mutableStateOf(state.query) }
+    // Texto novo começa do topo; voltar do player mantém a posição.
+    LaunchedEffect(state.query) {
+        if (state.query != lastQuery) {
+            lastQuery = state.query
+            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
+        }
+    }
+
     if (state.layoutMode == ViewMode.LIST) {
         LazyColumn(
-            state = rememberLazyListState(),
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = ListPadding,
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -138,7 +153,7 @@ private fun LiveItems(
     } else {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
-            state = rememberLazyGridState(),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = ListPadding,
             horizontalArrangement = ItemSpacing,

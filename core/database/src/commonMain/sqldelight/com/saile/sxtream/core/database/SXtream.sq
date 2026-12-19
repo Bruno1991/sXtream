@@ -216,5 +216,8 @@ INSERT OR REPLACE INTO cache_meta(cache_key, updated_at_millis) VALUES (?, ?);
 selectCacheMeta:
 SELECT updated_at_millis FROM cache_meta WHERE cache_key = ?;
 
+deleteCacheMeta:
+DELETE FROM cache_meta WHERE cache_key = ?;
+
 deleteAllCacheMeta:
 DELETE FROM cache_meta;

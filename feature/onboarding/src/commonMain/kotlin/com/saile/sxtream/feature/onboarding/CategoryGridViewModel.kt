@@ -64,6 +64,12 @@ open class CategoryGridViewModel<T : MediaItem>(
     }
 
     suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
+        if (shown?.sameViewer(session.viewKey(kind)) == false) {
+            // Outro perfil: nada do anterior pode continuar na tela.
+            itemsJob?.cancel()
+            shown = null
+            _state.value = CategoryGridState(loading = true)
+        }
         if (forceRefresh || shown != session.viewKey(kind)) {
             _state.update { it.copy(loading = forceRefresh || it.categories.isEmpty(), error = null) }
             show(forceRefresh)
@@ -108,7 +114,7 @@ open class CategoryGridViewModel<T : MediaItem>(
                 selectedCategoryId = if (keepItems) it.selectedCategoryId else selected,
                 visibleItems = if (keepItems) it.visibleItems else items,
                 layoutMode = viewMode(session.prefs.value),
-                sortOrder = session.prefs.value.sortOrder,
+                sortOrder = key.sortOrder,
             )
         }
     }
@@ -153,12 +159,12 @@ open class CategoryGridViewModel<T : MediaItem>(
 
     fun toggleLayout() {
         val next = if (_state.value.layoutMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
-        session.savePrefs(session.prefs.value.withViewMode(next))
+        session.updatePrefs { it.withViewMode(next) }
         _state.update { it.copy(layoutMode = next) }
     }
 
     fun setSortOrder(order: SortOrder) {
-        session.savePrefs(session.prefs.value.copy(sortOrder = order))
+        session.updatePrefs { it.copy(sortOrder = order) }
         scope.launch { load() }
     }
 }

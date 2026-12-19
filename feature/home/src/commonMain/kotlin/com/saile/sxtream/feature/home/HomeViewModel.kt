@@ -88,6 +88,12 @@ class HomeViewModel(
     private var shown: CatalogViewKey? = null
 
     suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
+        if (shown?.sameViewer(currentKey()) == false) {
+            // Outro perfil: nada do anterior pode continuar na tela.
+            bannersJob?.cancel()
+            shown = null
+            _state.value = HomeUiState(loading = true)
+        }
         withContext(Dispatchers.Default) { refreshLocalUserLists() }
         if (forceRefresh || shown != currentKey()) {
             _state.update { it.copy(loading = forceRefresh || it.isEmpty, error = null) }

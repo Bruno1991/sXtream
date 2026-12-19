@@ -74,6 +74,11 @@ class LiveViewModel(
     private var shown: CatalogViewKey? = null
 
     suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
+        if (shown?.sameViewer(session.viewKey(MediaKind.LIVE)) == false) {
+            // Outro perfil: nada do anterior pode continuar na tela.
+            shown = null
+            _state.value = LiveUiState(loading = true)
+        }
         if (forceRefresh || shown != session.viewKey(MediaKind.LIVE)) {
             _state.update { it.copy(loading = forceRefresh || it.allItems.isEmpty(), error = null) }
             show(forceRefresh)
@@ -96,6 +101,7 @@ class LiveViewModel(
     }
 
     private suspend fun show(forceRefresh: Boolean) {
+        val key = session.viewKey(MediaKind.LIVE)
         when (val res = session.loadCatalog(MediaKind.LIVE, forceRefresh)) {
             is AppResult.Ok -> {
                 val channels = res.value.items.filterIsInstance<LiveChannel>()
@@ -104,7 +110,7 @@ class LiveViewModel(
                 val locked = channels.filter { session.parentalPolicy.isItemLocked(it, parental) }.mapTo(HashSet()) { it.key }
                 val chosen = _state.value.selectedCategoryId
                 val remembered = if (shown == null) chosen ?: session.lastCategory(MediaKind.LIVE) else chosen
-                shown = session.viewKey(MediaKind.LIVE).copy(versions = listOf(res.value.version))
+                shown = key.copy(versions = listOf(res.value.version))
                 _state.update { current ->
                     current.copy(
                         loading = false,
@@ -115,7 +121,7 @@ class LiveViewModel(
                         lockedKeys = locked,
                         favoriteKeys = favoriteKeys(),
                         layoutMode = session.prefs.value.liveViewMode,
-                        sortOrder = session.prefs.value.sortOrder,
+                        sortOrder = key.sortOrder,
                     ).filtered()
                 }
             }
@@ -150,12 +156,12 @@ class LiveViewModel(
 
     fun toggleLayout() {
         val next = if (_state.value.layoutMode == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
-        session.savePrefs(session.prefs.value.copy(liveViewMode = next))
+        session.updatePrefs { it.copy(liveViewMode = next) }
         _state.update { it.copy(layoutMode = next) }
     }
 
     fun setSortOrder(order: SortOrder) {
-        session.savePrefs(session.prefs.value.copy(sortOrder = order))
+        session.updatePrefs { it.copy(sortOrder = order) }
         scope.launch { load() }
     }
 

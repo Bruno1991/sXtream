@@ -187,6 +187,8 @@ class UserDataStore(
 
     fun setCacheUpdatedAt(key: String, millis: Long) = q.upsertCacheMeta(key, millis)
 
+    fun clearCacheUpdatedAt(key: String) = q.deleteCacheMeta(key)
+
     fun getCacheUpdatedAt(key: String): Long? = q.selectCacheMeta(key).executeAsOneOrNull()
 
     private fun toProfile(r: Profile_entity): Profile = Profile(
