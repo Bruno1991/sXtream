@@ -41,6 +41,26 @@ extensions.configure<ApplicationExtension> {
         versionName = appVersionName
         versionCode = appVersionCode
     }
+    // Chave de release: só pelas variáveis de ambiente (C:\dev\.env). Sem elas o APK release sai sem assinatura
+    // e o scripts/release.ps1 recusa publicar.
+    val keystoreFile = providers.environmentVariable("SXTREAM_KEYSTORE_FILE").orNull
+    if (!keystoreFile.isNullOrBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = providers.environmentVariable("SXTREAM_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("SXTREAM_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("SXTREAM_KEY_PASSWORD").orNull
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            // R8 desligado até existirem regras para Koin, kotlinx.serialization e Ktor.
+            isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
