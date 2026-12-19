@@ -7,16 +7,27 @@ private val GAMES_CATEGORY_RE = Regex("""\b(jogos?|futebol|esportes?|sports?|ppv
 private val HOUR_RE = Regex("""\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)\b""")
 private val MATCH_RE = Regex("""^(.+?)\s+(?:x|vs\.?)\s+(.+)$""", RegexOption.IGNORE_CASE)
 
+private val GAMES_OF_DAY_RE = Regex("""\bjogos?\s+(do\s+dia|de\s+hoje)\b""")
+private val LEADING_INDEX_RE = Regex("""^\s*[(\[]?\d{1,3}[)\]]\s*""")
+
+/** Separadores entre campos. O hífen só conta entre espaços: "Atlético-MG" é um nome só. */
+private val FIELD_SEPARATOR_RE = Regex("""\s*[|•·–—]\s*|\s+-\s+""")
+private val EDGE_SYMBOLS_RE = Regex("""^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$""")
+
+/** Categoria dedicada aos jogos de hoje (tem preferência sobre as de esporte em geral). */
+fun isGamesOfDayCategory(categoryName: String): Boolean =
+    GAMES_OF_DAY_RE.containsMatchIn(searchKey(categoryName))
+
 fun isGamesCategory(categoryName: String): Boolean =
     GAMES_CATEGORY_RE.containsMatchIn(searchKey(categoryName))
 
 /** Extrai "Time A x Time B" + horário do nome do canal ao vivo. */
 fun parseGame(rawChannelName: String, fallbackChampionship: String = ""): GameEvent? {
-    val cleaned = cleanChannelTitle(rawChannelName)
+    val cleaned = cleanChannelTitle(rawChannelName.replace(LEADING_INDEX_RE, ""))
     val hourMatch = HOUR_RE.find(cleaned)
     val hour = hourMatch?.let { "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}" }.orEmpty()
-    val withoutHour = hourMatch?.let { cleaned.removeRange(it.range) } ?: cleaned
-    val parts = withoutHour.split('|', '-', '–', '—').map { it.trim() }.filter { it.isNotEmpty() }
+    val withoutHour = hourMatch?.let { cleaned.replaceRange(it.range, " | ") } ?: cleaned
+    val parts = withoutHour.split(FIELD_SEPARATOR_RE).map { it.replace(EDGE_SYMBOLS_RE, "") }.filter { it.isNotEmpty() }
     val matchSegment = parts.firstOrNull { MATCH_RE.matches(it) } ?: withoutHour
     val match = MATCH_RE.matchEntire(matchSegment.trim()) ?: return null
     val home = match.groupValues[1].trim()

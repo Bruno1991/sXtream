@@ -127,8 +127,8 @@ fun TvApp(
                                 vm = deps.home,
                                 onOpenLive = { ch, list ->
                                     scope.launch {
-                                        deps.player.playLive(ch, list)
                                         route = TvRoute.Player(returnRoute = current)
+                                        deps.player.playLive(ch, list)
                                     }
                                 },
                                 onOpenMovie = { route = TvRoute.MovieDetails(it, TvSection.HOME) },
@@ -141,8 +141,8 @@ fun TvApp(
                                 vm = deps.live,
                                 onPlayChannel = { ch, list ->
                                     scope.launch {
-                                        deps.player.playLive(ch, list)
                                         route = TvRoute.Player(returnRoute = current)
+                                        deps.player.playLive(ch, list)
                                     }
                                 },
                             )
@@ -174,8 +174,8 @@ fun TvApp(
                                         is Movie -> route = TvRoute.MovieDetails(resolved, TvSection.FAVORITES)
                                         is Series -> route = TvRoute.SeriesDetails(resolved, TvSection.FAVORITES)
                                         is LiveChannel -> scope.launch {
-                                            deps.player.playLive(resolved, listOf(resolved))
                                             route = TvRoute.Player(returnRoute = current)
+                                            deps.player.playLive(resolved, listOf(resolved))
                                         }
                                         null -> Unit
                                     }
@@ -188,8 +188,8 @@ fun TvApp(
                                 vm = deps.search,
                                 onOpenLive = { ch ->
                                     scope.launch {
-                                        deps.player.playLive(ch, listOf(ch))
                                         route = TvRoute.Player(returnRoute = current)
+                                        deps.player.playLive(ch, listOf(ch))
                                     }
                                 },
                                 onOpenMovie = { route = TvRoute.MovieDetails(it, TvSection.SEARCH) },

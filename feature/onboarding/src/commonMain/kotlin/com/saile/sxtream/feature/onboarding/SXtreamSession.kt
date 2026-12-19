@@ -22,9 +22,11 @@ import com.saile.sxtream.core.model.LiveFormat
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
+import com.saile.sxtream.core.model.MovieDetails
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.model.Series
+import com.saile.sxtream.core.model.SeriesDetails
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.parental.ParentalConfig
 import com.saile.sxtream.core.parental.ParentalPolicy
@@ -52,12 +54,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Catálogo de um tipo já filtrado para o perfil ativo, com a versão em que foi lido. */
 data class CatalogSnapshot(
     val categories: List<Category>,
     val items: List<MediaItem>,
     val version: Long,
+)
+
+/** Ver [SXtreamSession.viewKey]. */
+data class CatalogViewKey(
+    val versions: List<Long>,
+    val account: Account?,
+    val profile: Profile,
+    val parental: ParentalConfig,
+    val unlocked: Boolean,
+    val sortOrder: SortOrder,
 )
 
 /**
@@ -80,6 +93,14 @@ class SXtreamSession(
     private val background = CoroutineScope(SupervisorJob() + io)
     private val backgroundMutex = Mutex()
     private val refreshMutexes = MediaKind.entries.associateWith { Mutex() }
+    private val refreshing: MutableSet<MediaKind> = ConcurrentHashMap.newKeySet()
+
+    /** Categorias buscadas avulsas enquanto a primeira importação não termina. */
+    private val previews = ConcurrentHashMap<String, List<MediaItem>>()
+
+    private val infos = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?) = size > MAX_INFOS
+    }
 
     private val _catalogVersions = MutableStateFlow<Map<MediaKind, Long>>(emptyMap())
 
@@ -145,7 +166,10 @@ class SXtreamSession(
             vault.put(KEY_ACCOUNT, json.encodeToString(account))
             _account.value = account
             _accountInfo.value = result.value
-            if (changed) catalog.clearAll()
+            if (changed) {
+                catalog.clearAll()
+                clearMemory()
+            }
         }
         return result
     }
@@ -162,6 +186,7 @@ class SXtreamSession(
         _account.value = null
         _accountInfo.value = null
         catalog.clearAll()
+        clearMemory()
     }
 
     fun savePrefs(newPrefs: DisplayPrefs) {
@@ -255,32 +280,109 @@ class SXtreamSession(
     // ---------- Catálogo permanente com atualização silenciosa ----------
 
     /**
-     * Devolve o catálogo salvo na hora, tenha a idade que tiver; só espera a rede quando ainda não há
-     * nada salvo ou com [forceRefresh]. Se passou de [CATALOG_CHECK_MS], confere o painel em segundo
-     * plano e avisa por [catalogVersions] quando algo mudou.
+     * Categorias do tipo, prontas para a tela pedir só os itens que vai mostrar com [categoryItems].
+     * Com catálogo salvo não espera a rede. Sem nada salvo, busca só as categorias e importa o resto por trás.
      */
+    suspend fun openCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<List<Category>> = withContext(io) {
+        val hasItems = catalog.hasMedia(kind)
+        if (forceRefresh) {
+            val res = refreshCatalog(kind, skipIfRecent = false)
+            if (res is AppResult.Err && !hasItems) return@withContext res
+        } else {
+            val acc = _account.value
+            if (!hasItems && acc != null && catalog.getCategories(kind).isEmpty()) {
+                when (val res = client.categories(acc, kind)) {
+                    is AppResult.Err -> return@withContext res
+                    is AppResult.Ok -> if (_account.value == acc) catalog.syncCategories(kind, res.value)
+                }
+            }
+            refreshInBackground(kind)
+        }
+        AppResult.Ok(filterCategories(catalog.getCategories(kind)))
+    }
+
+    /** Itens de uma categoria, já filtrados para o perfil. Na primeira importação, busca a categoria avulsa. */
+    suspend fun categoryItems(
+        kind: MediaKind,
+        categoryId: String,
+        limit: Int = Int.MAX_VALUE,
+        newestFirst: Boolean = false,
+    ): List<MediaItem> = withContext(io) {
+        val saved = catalog.getMediaByCategory(kind, categoryId, limit.toLong(), newestFirst)
+        val items = if (saved.isEmpty() && catalogAgeMillis(kind) == null) {
+            val preview = categoryPreview(kind, categoryId)
+            (if (newestFirst) preview.sortedByDescending { it.addedMillis } else preview).take(limit)
+        } else {
+            saved
+        }
+        filterAndSortItems(items, if (newestFirst) SortOrder.PANEL else _prefs.value.sortOrder)
+    }
+
+    private suspend fun categoryPreview(kind: MediaKind, categoryId: String): List<MediaItem> {
+        val acc = _account.value ?: return emptyList()
+        val key = "${kind.name}:$categoryId"
+        previews[key]?.let { return it }
+        val adultIds = catalog.getCategories(kind).filter { it.adult }.map { it.id }.toSet()
+        val res = client.items(acc, kind, categoryId, adultIds)
+        if (res !is AppResult.Ok || _account.value != acc) return emptyList()
+        return res.value.distinctBy { it.key }.also { previews[key] = it }
+    }
+
+    /** Catálogo inteiro de um tipo. Use só para listas pequenas (canais); filmes passam de 20 mil itens. */
     suspend fun loadCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<CatalogSnapshot> = withContext(io) {
-        var snapshot = readCatalog(kind)
-        if (forceRefresh || snapshot.items.isEmpty()) {
-            val hadItems = snapshot.items.isNotEmpty()
+        val hasItems = catalog.hasMedia(kind)
+        if (forceRefresh || !hasItems) {
             val res = refreshCatalog(kind, skipIfRecent = !forceRefresh)
-            if (res is AppResult.Err && !hadItems && _account.value != null) return@withContext res
-            snapshot = readCatalog(kind)
+            if (res is AppResult.Err && !hasItems && _account.value != null) return@withContext res
         } else {
             refreshInBackground(kind)
         }
+        // Versão lida antes dos dados: se mudar no meio, a tela recarrega em vez de perder a mudança.
+        val version = _catalogVersions.value[kind] ?: 0L
         AppResult.Ok(
-            snapshot.copy(
-                categories = filterCategories(snapshot.categories),
-                items = filterAndSortItems(snapshot.items),
+            CatalogSnapshot(
+                categories = filterCategories(catalog.getCategories(kind)),
+                items = filterAndSortItems(catalog.getMediaItems(kind)),
+                version = version,
             ),
         )
     }
 
-    private fun readCatalog(kind: MediaKind): CatalogSnapshot {
-        // Versão lida antes dos dados: se mudar no meio, a tela recarrega em vez de perder a mudança.
-        val version = _catalogVersions.value[kind] ?: 0L
-        return CatalogSnapshot(catalog.getCategories(kind), catalog.getMediaItems(kind), version)
+    /** Tudo que decide o conteúdo de uma tela de catálogo: se não mudou, a tela não precisa recarregar. */
+    fun viewKey(vararg kinds: MediaKind): CatalogViewKey = CatalogViewKey(
+        versions = kinds.map { _catalogVersions.value[it] ?: 0L },
+        account = _account.value,
+        profile = _activeProfile.value,
+        parental = _parental.value,
+        unlocked = parentalPolicy.isTemporarilyUnlocked(),
+        sortOrder = _prefs.value.sortOrder,
+    )
+
+    fun lastCategory(kind: MediaKind): String? = _prefs.value.lastCategories[kind.name]
+
+    fun rememberCategory(kind: MediaKind, categoryId: String) {
+        if (lastCategory(kind) == categoryId) return
+        savePrefs(_prefs.value.let { it.copy(lastCategories = it.lastCategories + (kind.name to categoryId)) })
+    }
+
+    // ---------- Detalhes (em memória: reabrir um título é instantâneo) ----------
+
+    suspend fun movieInfo(movieId: String): AppResult<MovieDetails> = cachedInfo("vod:$movieId") { client.movieInfo(it, movieId) }
+
+    suspend fun seriesInfo(seriesId: String): AppResult<SeriesDetails> = cachedInfo("series:$seriesId") { client.seriesInfo(it, seriesId) }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> cachedInfo(key: String, fetch: suspend (Account) -> AppResult<T>): AppResult<T> {
+        synchronized(infos) { infos[key] }?.let { return AppResult.Ok(it as T) }
+        val acc = _account.value ?: return AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
+        return withContext(io) { fetch(acc) }.also { res ->
+            if (res is AppResult.Ok && _account.value == acc) synchronized(infos) { infos[key] = res.value }
+        }
+    }
+
+    private fun clearMemory() {
+        previews.clear()
+        synchronized(infos) { infos.clear() }
     }
 
     private fun catalogAgeMillis(kind: MediaKind): Long? =
@@ -291,6 +393,7 @@ class SXtreamSession(
         if (age != null && age < CATALOG_CHECK_MS) return
         // Sem marca de atualização, a primeira carga foi interrompida: completa em qualquer rede.
         if (age != null && !allowBackgroundRefresh()) return
+        if (!refreshing.add(kind)) return
         background.launch {
             // Um tipo por vez: a lista inteira em memória pesa em TV box.
             backgroundMutex.withLock {
@@ -300,6 +403,8 @@ class SXtreamSession(
                     throw e
                 } catch (_: Exception) {
                     // O catálogo salvo continua valendo; tenta de novo na próxima abertura.
+                } finally {
+                    refreshing.remove(kind)
                 }
             }
         }
@@ -327,7 +432,10 @@ class SXtreamSession(
 
             val catsChanged = catalog.syncCategories(kind, cats)
             val diff = catalog.syncMediaItems(kind, items, shouldContinue = { _account.value == acc })
-            if (diff.complete) userData.setCacheUpdatedAt(cacheKey(kind), clock.nowEpochMillis())
+            if (diff.complete) {
+                userData.setCacheUpdatedAt(cacheKey(kind), clock.nowEpochMillis())
+                previews.clear()
+            }
             if (catsChanged || diff.hasChanges) {
                 _catalogVersions.update { it + (kind to (it[kind] ?: 0L) + 1L) }
             }
@@ -372,7 +480,7 @@ class SXtreamSession(
     suspend fun searchGlobal(query: String): List<MediaItem> {
         val norm = searchKey(query)
         if (norm.isBlank()) return emptyList()
-        return withContext(io) { filterAndSortItems(catalog.searchItems(norm, limit = 120L), SortOrder.PANEL) }
+        return withContext(io) { filterAndSortItems(catalog.searchItems(norm, limitPerKind = 60L), SortOrder.PANEL) }
     }
 
     // ---------- Favoritos, Progresso e EPG ----------
@@ -491,6 +599,7 @@ class SXtreamSession(
         private const val KEY_PREFS = "display_prefs_json"
         private const val KEY_PARENTAL = "parental_cfg"
         private const val KEY_ACTIVE_PROFILE = "active_profile_id"
+        private const val MAX_INFOS = 40
         private const val CATALOG_CHECK_MS = 6L * 3_600_000L
     }
 }

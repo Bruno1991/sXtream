@@ -98,7 +98,7 @@ fun TvHomeScreen(
                         items(state.featured, key = { "feat_${it.key}" }) { item ->
                             TvMediaCard(item = item, onClick = {
                                 when (item) {
-                                    is LiveChannel -> onOpenLive(item, state.allLiveChannels)
+                                    is LiveChannel -> onOpenLive(item, emptyList())
                                     is Movie -> onOpenMovie(item)
                                     is Series -> onOpenSeries(item)
                                 }
@@ -118,7 +118,7 @@ fun TvHomeScreen(
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
                         items(state.gamesOfDay, key = { "game_${it.channel.id}" }) { g ->
-                            TvCardSurface(onClick = { onOpenLive(g.channel, state.allLiveChannels) }) {
+                            TvCardSurface(onClick = { onOpenLive(g.channel, emptyList()) }) {
                                 Column(
                                     modifier = Modifier.width(260.dp).padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -174,7 +174,7 @@ fun TvHomeScreen(
                                 when (resolved) {
                                     is Movie -> onOpenMovie(resolved)
                                     is Series -> onOpenSeries(resolved)
-                                    is LiveChannel -> onOpenLive(resolved, state.allLiveChannels)
+                                    is LiveChannel -> onOpenLive(resolved, emptyList())
                                     null -> Unit
                                 }
                             }) {
@@ -229,7 +229,7 @@ fun TvHomeScreen(
                                 when (resolved) {
                                     is Movie -> onOpenMovie(resolved)
                                     is Series -> onOpenSeries(resolved)
-                                    is LiveChannel -> onOpenLive(resolved, state.allLiveChannels)
+                                    is LiveChannel -> onOpenLive(resolved, emptyList())
                                     null -> Unit
                                 }
                             }) {
@@ -266,7 +266,7 @@ fun TvHomeScreen(
                         items(shelf.items, key = { "${shelf.id}_${it.key}" }) { item ->
                             TvMediaCard(item = item, onClick = {
                                 when (item) {
-                                    is LiveChannel -> onOpenLive(item, state.allLiveChannels)
+                                    is LiveChannel -> onOpenLive(item, emptyList())
                                     is Movie -> onOpenMovie(item)
                                     is Series -> onOpenSeries(item)
                                 }

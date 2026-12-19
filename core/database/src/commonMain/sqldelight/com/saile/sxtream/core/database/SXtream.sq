@@ -137,13 +137,27 @@ DELETE FROM media_fts WHERE kind = ?;
 selectMediaByKind:
 SELECT * FROM media_item_entity WHERE kind = ? ORDER BY num ASC, rowid ASC LIMIT ? OFFSET ?;
 
-selectMediaByKindAndId:
-SELECT * FROM media_item_entity WHERE kind = ? AND id = ? LIMIT 1;
+selectMediaByKey:
+SELECT * FROM media_item_entity WHERE item_key = ?;
+
+hasMediaOfKind:
+SELECT EXISTS(SELECT 1 FROM media_item_entity WHERE kind = ?);
+
+-- Um item pode estar em várias categorias (category_ids separado por vírgula).
+selectMediaByCategory:
+SELECT * FROM media_item_entity
+WHERE kind = :kind AND (',' || category_ids || ',') LIKE ('%,' || :categoryId || ',%')
+ORDER BY num ASC, rowid ASC LIMIT :limit;
+
+selectNewestByCategory:
+SELECT * FROM media_item_entity
+WHERE kind = :kind AND (',' || category_ids || ',') LIKE ('%,' || :categoryId || ',%')
+ORDER BY added_millis DESC, num ASC LIMIT :limit;
 
 searchMediaFts:
 SELECT m.* FROM media_item_entity m
 INNER JOIN media_fts f ON m.item_key = f.item_key
-WHERE f.search_text MATCH ?
+WHERE f.search_text MATCH ? AND m.kind = ?
 LIMIT ?;
 
 -- Queries de perfis

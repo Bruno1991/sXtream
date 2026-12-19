@@ -44,7 +44,7 @@ class HomeKeepUpdatedTest {
                 vm.keepUpdated()
             }
             withTimeout(10_000) {
-                vm.state.first { state -> state.allLiveChannels.isNotEmpty() && state.allLiveChannels.none { it.key == old.key } }
+                vm.state.first { state -> state.shelves.filter { s -> s.kind == com.saile.sxtream.core.model.MediaKind.LIVE }.flatMap { s -> s.items }.isNotEmpty() && state.shelves.filter { s -> s.kind == com.saile.sxtream.core.model.MediaKind.LIVE }.flatMap { s -> s.items }.none { it.key == old.key } }
             }
             assertFalse(vm.state.value.loading)
             screen.cancel()

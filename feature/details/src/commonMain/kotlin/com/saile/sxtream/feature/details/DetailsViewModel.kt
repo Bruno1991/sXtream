@@ -25,6 +25,8 @@ data class DetailsUiState(
     val isFavorite: Boolean = false,
     val resumeMs: Long = 0L,
     val episodeProgress: Map<String, PlaybackProgress> = emptyMap(),
+    /** Próximo episódio a ver: o que ficou pela metade ou o seguinte ao último concluído. */
+    val continueEpisode: Episode? = null,
 ) {
     val seasons: List<Int>
         get() = seriesDetails?.seasons?.map { it.number }?.sorted().orEmpty()
@@ -52,12 +54,8 @@ class DetailsViewModel(
             resumeMs = resume,
         )
 
-        val acc = session.account.value ?: run {
-            _state.update { it.copy(loading = false) }
-            return
-        }
-        when (val res = session.client.movieInfo(acc, movie.id)) {
-            is AppResult.Ok -> _state.update { it.copy(loading = false, movieDetails = res.value, error = null) }
+        when (val res = session.movieInfo(movie.id)) {
+            is AppResult.Ok -> _state.update { if (it.movie?.key == movie.key) it.copy(loading = false, movieDetails = res.value, error = null) else it }
             is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
         }
     }
@@ -76,24 +74,30 @@ class DetailsViewModel(
             episodeProgress = progressMap,
         )
 
-        val acc = session.account.value ?: run {
-            _state.update { it.copy(loading = false) }
-            return
-        }
-        when (val res = session.client.seriesInfo(acc, series.id)) {
+        when (val res = session.seriesInfo(series.id)) {
             is AppResult.Ok -> {
-                val firstSeason = res.value.seasons.map { it.number }.sorted().firstOrNull() ?: 1
+                val continueEpisode = findContinueEpisode(res.value, progressMap.values)
+                val firstSeason = continueEpisode?.season ?: res.value.seasons.minOfOrNull { it.number } ?: 1
                 _state.update {
                     it.copy(
                         loading = false,
                         seriesDetails = res.value,
                         selectedSeason = firstSeason,
+                        continueEpisode = continueEpisode,
                         error = null,
                     )
                 }
             }
             is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
         }
+    }
+
+    private fun findContinueEpisode(details: SeriesDetails, progress: Collection<PlaybackProgress>): Episode? {
+        val last = progress.maxByOrNull { it.updatedAtMillis } ?: return null
+        val ordered = details.seasons.sortedBy { it.number }.flatMap { it.episodes }
+        val index = ordered.indexOfFirst { it.id == last.episode?.id }
+        if (index < 0) return null
+        return if (last.completed) ordered.getOrNull(index + 1) else ordered[index]
     }
 
     fun selectSeason(season: Int) {

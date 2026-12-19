@@ -2,10 +2,12 @@ package com.saile.sxtream.feature.player
 
 import com.saile.sxtream.core.epg.epgNowNext
 import com.saile.sxtream.core.model.EpgNowNext
+import com.saile.sxtream.core.common.AppResult
 import com.saile.sxtream.core.model.Episode
 import com.saile.sxtream.core.model.EpisodeRef
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
+import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
 import com.saile.sxtream.core.model.Series
 import com.saile.sxtream.core.player.AspectMode
@@ -46,19 +48,49 @@ class PlayerViewModel(
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
 
     suspend fun playLive(channel: LiveChannel, channelList: List<LiveChannel>) {
-        val (entries, nowNext) = session.loadShortEpg(channel)
-        val req = session.buildLivePlayRequest(channel, entries) ?: return
+        val req = session.buildLivePlayRequest(channel) ?: return
         val idx = channelList.indexOfFirst { it.id == channel.id }
         _ui.value = PlayerUiState(
             request = req,
             liveChannel = channel,
             channelList = channelList,
             currentChannelIndex = idx,
-            epgNowNext = nowNext,
             overlayVisible = true,
         )
         controller.load(req)
         controller.play()
+        loadLiveExtras(channel, channelList)
+    }
+
+    /** Programação e lista para o zapping chegam depois: o vídeo não espera por elas. */
+    private suspend fun loadLiveExtras(channel: LiveChannel, channelList: List<LiveChannel>) {
+        if (channelList.size <= 1) {
+            val siblings = channel.categoryIds.firstOrNull()
+                ?.let { session.categoryItems(MediaKind.LIVE, it) }
+                .orEmpty()
+                .filterIsInstance<LiveChannel>()
+            val index = siblings.indexOfFirst { it.id == channel.id }
+            if (index >= 0) {
+                _ui.update { if (it.liveChannel?.id == channel.id) it.copy(channelList = siblings, currentChannelIndex = index) else it }
+            }
+        }
+        val (entries, nowNext) = session.loadShortEpg(channel)
+        _ui.update {
+            if (it.liveChannel?.id == channel.id) it.copy(request = it.request?.copy(epg = entries), epgNowNext = nowNext) else it
+        }
+    }
+
+    /** Descobre o episódio seguinte quando quem abriu o player não sabia (retomada direta do Início). */
+    suspend fun resolveNextEpisode() {
+        val current = _ui.value
+        val series = current.series ?: return
+        val episode = current.episode ?: return
+        if (current.nextEpisode != null) return
+        val details = (session.seriesInfo(series.id) as? AppResult.Ok)?.value ?: return
+        val ordered = details.seasons.sortedBy { it.number }.flatMap { it.episodes }
+        val index = ordered.indexOfFirst { it.id == episode.id }
+        val next = if (index >= 0) ordered.getOrNull(index + 1) else null
+        _ui.update { if (it.episode?.id == episode.id) it.copy(nextEpisode = next) else it }
     }
 
     fun playMovie(movie: Movie, resumeMs: Long = 0L) {

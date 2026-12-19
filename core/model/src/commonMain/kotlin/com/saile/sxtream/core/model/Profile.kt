@@ -83,4 +83,6 @@ data class DisplayPrefs(
     val liveViewMode: ViewMode = ViewMode.LIST,
     val vodViewMode: ViewMode = ViewMode.GRID,
     val seriesViewMode: ViewMode = ViewMode.GRID,
+    /** Última categoria aberta por tipo (`MediaKind.name`); vazio significa "Todos". */
+    val lastCategories: Map<String, String> = emptyMap(),
 )

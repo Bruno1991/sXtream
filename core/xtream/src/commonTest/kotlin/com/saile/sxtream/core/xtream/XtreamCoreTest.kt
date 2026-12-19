@@ -85,4 +85,16 @@ class XtreamCoreTest {
         val cats = XtreamParser.parseCategories("""[{"category_id":"99","category_name":"Adulto +18"}]""", MediaKind.LIVE)
         assertTrue(cats[0].adult)
     }
+
+    @Test
+    fun `jogo com numeração, símbolo e time com hífen`() {
+        val numbered = assertNotNull(parseGame("(01) ⏰ 16:45 • Monza x Fiorentina"))
+        assertEquals(listOf("Monza", "Fiorentina", "16:45"), listOf(numbered.homeTeam, numbered.awayTeam, numbered.hour))
+
+        val hyphen = assertNotNull(parseGame("Brasileirão - Atlético-MG x Botafogo-SP - 19h30"))
+        assertEquals("Atlético-MG", hyphen.homeTeam)
+        assertEquals("Botafogo-SP", hyphen.awayTeam)
+        assertEquals("Brasileirão", hyphen.championship)
+        assertTrue(isGamesOfDayCategory("CANAIS | JOGOS DO DIA"))
+    }
 }

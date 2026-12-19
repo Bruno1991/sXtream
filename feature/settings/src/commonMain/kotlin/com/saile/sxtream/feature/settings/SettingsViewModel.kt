@@ -5,6 +5,7 @@ import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.AccountInfo
 import com.saile.sxtream.core.model.DisplayPrefs
 import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.UserAgentPreset
@@ -34,6 +35,7 @@ data class SettingsUiState(
     val advancedExpanded: Boolean = false,
     val testing: Boolean = false,
     val syncingLan: Boolean = false,
+    val refreshingCatalog: Boolean = false,
     val syncStatus: String? = null,
     val feedback: String? = null,
     val error: String? = null,
@@ -70,6 +72,9 @@ class SettingsViewModel(
             snap.copy(
                 advancedExpanded = it.advancedExpanded,
                 feedback = it.feedback,
+                refreshingCatalog = it.refreshingCatalog,
+                syncingLan = it.syncingLan,
+                syncStatus = it.syncStatus,
             )
         }
     }
@@ -255,6 +260,26 @@ class SettingsViewModel(
     fun clearFavorites() {
         session.userData.clearFavorites(session.activeProfile.value.id)
         _state.update { it.copy(feedback = "Favoritos do perfil atual limpos.") }
+    }
+
+    /** Confere os três catálogos agora, em qualquer tipo de rede. */
+    suspend fun refreshCatalogNow() {
+        _state.update { it.copy(refreshingCatalog = true, feedback = null, error = null) }
+        val failure = MediaKind.entries.map { session.openCatalog(it, forceRefresh = true) }
+            .filterIsInstance<AppResult.Err>().firstOrNull()
+        _state.update {
+            it.copy(
+                refreshingCatalog = false,
+                feedback = if (failure == null) "Catálogo atualizado." else null,
+                error = failure?.error?.message,
+            )
+        }
+    }
+
+    /** Vencimento e conexões vêm do servidor; a sessão não os guarda entre uma abertura e outra. */
+    suspend fun refreshAccountInfo() {
+        session.refreshAccountInfo()
+        _state.update { it.copy(accountInfo = session.accountInfo.value) }
     }
 
     fun clearCatalogCache() {

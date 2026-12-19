@@ -200,15 +200,35 @@ class CatalogStore(
     fun getMediaItems(kind: MediaKind, limit: Long = Long.MAX_VALUE, offset: Long = 0L): List<MediaItem> =
         q.selectMediaByKind(kind.name, limit, offset).executeAsList().map(::toMediaItem)
 
+    /** A chave do item é sempre `tipo:id` (ver `XtreamParser`), então a leitura usa a chave primária. */
     fun getMediaItem(kind: MediaKind, id: String): MediaItem? =
-        q.selectMediaByKindAndId(kind.name, id).executeAsOneOrNull()?.let(::toMediaItem)
+        q.selectMediaByKey("${kind.name.lowercase()}:$id").executeAsOneOrNull()?.let(::toMediaItem)
 
-    /** Busca FTS4 por prefixo em texto já normalizado sem acentos. */
-    fun searchItems(normalizedQuery: String, limit: Long = 100L): List<MediaItem> {
+    fun hasMedia(kind: MediaKind): Boolean = q.hasMediaOfKind(kind.name).executeAsOne()
+
+    /** Só os itens de uma categoria: é o que as telas mostram, sem ler o catálogo inteiro. */
+    fun getMediaByCategory(
+        kind: MediaKind,
+        categoryId: String,
+        limit: Long = Long.MAX_VALUE,
+        newestFirst: Boolean = false,
+    ): List<MediaItem> {
+        val rows = if (newestFirst) {
+            q.selectNewestByCategory(kind.name, categoryId, limit)
+        } else {
+            q.selectMediaByCategory(kind.name, categoryId, limit)
+        }
+        return rows.executeAsList().map(::toMediaItem)
+    }
+
+    /** Busca FTS4 por prefixo em texto já normalizado sem acentos; [limitPerKind] vale para cada tipo. */
+    fun searchItems(normalizedQuery: String, limitPerKind: Long = 100L): List<MediaItem> {
         val terms = normalizedQuery.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return emptyList()
         val ftsQuery = terms.joinToString(" ") { "${it.replace("\"", "")}*" }
-        return q.searchMediaFts(ftsQuery, limit).executeAsList().map(::toMediaItem)
+        return MediaKind.entries.flatMap { kind ->
+            q.searchMediaFts(ftsQuery, kind.name, limitPerKind).executeAsList().map(::toMediaItem)
+        }
     }
 
     fun searchTitles(normalizedQuery: String, limit: Long = 100L): List<String> =
