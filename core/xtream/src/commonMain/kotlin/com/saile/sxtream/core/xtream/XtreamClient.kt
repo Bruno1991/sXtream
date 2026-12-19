@@ -75,10 +75,10 @@ class XtreamClient(
     }
 
     suspend fun movieInfo(account: Account, vodId: String): AppResult<MovieDetails> =
-        mapOk(fetchApi(account, "get_vod_info", mapOf("vod_id" to vodId))) { XtreamParser.parseMovieInfo(it) }
+        requireJson(fetchApi(account, "get_vod_info", mapOf("vod_id" to vodId))) { XtreamParser.parseMovieInfo(it) }
 
     suspend fun seriesInfo(account: Account, seriesId: String): AppResult<SeriesDetails> =
-        mapOk(fetchApi(account, "get_series_info", mapOf("series_id" to seriesId))) { XtreamParser.parseSeriesInfo(it) }
+        requireJson(fetchApi(account, "get_series_info", mapOf("series_id" to seriesId))) { XtreamParser.parseSeriesInfo(it) }
 
     suspend fun shortEpg(account: Account, streamId: String, limit: Int = 4): AppResult<List<EpgEntry>> =
         mapOk(fetchApi(account, "get_short_epg", mapOf("stream_id" to streamId, "limit" to limit.toString()))) {
@@ -145,7 +145,7 @@ class XtreamClient(
             is AppResult.Ok -> AppResult.Ok(transform(res.value))
         }
 
-    /** Catálogo: corpo que não é JSON (página de erro, manutenção) é falha, não lista vazia. */
+    /** Catálogo e fichas: corpo que não é JSON (página de erro, manutenção) é falha, não lista vazia. */
     private inline fun <T> requireJson(res: AppResult<String>, transform: (String) -> T): AppResult<T> =
         when (res) {
             is AppResult.Err -> res

@@ -15,14 +15,20 @@ import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.player.PlayerState
 import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Item bloqueado pelo controle parental: o player pede o PIN antes de tocar. */
+data class LockedPlayback(val title: String, val pinInput: String = "", val error: String? = null)
 
 data class PlayerUiState(
+    val locked: LockedPlayback? = null,
     val request: PlayRequest? = null,
     val liveChannel: LiveChannel? = null,
     val channelList: List<LiveChannel> = emptyList(),
@@ -48,7 +54,34 @@ class PlayerViewModel(
     private val _ui = MutableStateFlow(PlayerUiState())
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
 
+    private var lockedPlayback: (suspend () -> Unit)? = null
+
+    /** Único ponto por onde tudo toca (Início, Busca, grades, retomada): o bloqueio por PIN é conferido aqui. */
+    private fun heldByPin(item: MediaItem, play: suspend () -> Unit): Boolean {
+        if (!session.parentalPolicy.isItemLocked(item, session.parental.value)) return false
+        controller.stop()
+        lockedPlayback = play
+        _ui.value = PlayerUiState(locked = LockedPlayback(item.title))
+        return true
+    }
+
+    fun onPinChange(value: String) = _ui.update {
+        it.copy(locked = it.locked?.copy(pinInput = value.filter(Char::isDigit).take(8), error = null))
+    }
+
+    suspend fun submitPin() {
+        val pin = _ui.value.locked?.pinInput ?: return
+        when (val res = session.verifyPin(pin)) {
+            is AppResult.Ok -> lockedPlayback?.let { play ->
+                lockedPlayback = null
+                play()
+            }
+            is AppResult.Err -> _ui.update { it.copy(locked = it.locked?.copy(pinInput = "", error = res.error.message)) }
+        }
+    }
+
     suspend fun playLive(channel: LiveChannel, channelList: List<LiveChannel>) {
+        if (heldByPin(channel) { playLive(channel, channelList) }) return
         val req = session.buildLivePlayRequest(channel) ?: return
         val idx = channelList.indexOfFirst { it.id == channel.id }
         _ui.value = PlayerUiState(
@@ -81,6 +114,7 @@ class PlayerViewModel(
     }
 
     fun playMovie(movie: Movie, resumeMs: Long = 0L) {
+        if (heldByPin(movie) { playMovie(movie, resumeMs) }) return
         val req = session.buildMoviePlayRequest(movie, resumeMs) ?: return
         _ui.value = PlayerUiState(
             request = req,
@@ -93,6 +127,7 @@ class PlayerViewModel(
 
     /** Toca na hora; o episódio seguinte é descoberto depois, pela ficha da série. */
     suspend fun playEpisode(series: Series, episode: Episode, resumeMs: Long = 0L) {
+        if (heldByPin(series) { playEpisode(series, episode, resumeMs) }) return
         val req = session.buildEpisodePlayRequest(series, episode, resumeMs) ?: return
         _ui.value = PlayerUiState(
             request = req,
@@ -194,7 +229,10 @@ class PlayerViewModel(
         }
     }
 
-    fun saveProgressSnapshot() {
+    /** Fora da thread da interface: a gravação espera se o catálogo estiver sendo atualizado. */
+    suspend fun saveProgressSnapshot() = withContext(Dispatchers.IO) { saveProgress() }
+
+    private fun saveProgress() {
         val current = _ui.value
         if (current.isLive) return
         val item: MediaItem = current.movie ?: current.series ?: return
@@ -204,8 +242,11 @@ class PlayerViewModel(
         session.recordPlayback(item, st.positionMs, st.durationMs, completed, current.episode?.toRef())
     }
 
+    /** Sai do player. O estado volta ao vazio para atalhos de teclado não trocarem de canal com a tela fechada. */
     fun stop() {
-        saveProgressSnapshot()
-        controller.pause()
+        saveProgress()
+        controller.stop()
+        lockedPlayback = null
+        _ui.value = PlayerUiState()
     }
 }

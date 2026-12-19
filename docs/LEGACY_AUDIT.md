@@ -17,7 +17,7 @@ ProGuard (sem minify).
 ## Lote 2 (Risco Baixo/Médio): sem referência
 - [ ] `core/common/.../DispatcherProvider.kt`: 0 usos (B3 foi corrigido com um `CoroutineDispatcher` injetável na sessão). Remover.
 - [ ] ~~`InMemorySecretVault`~~: **manter** (a auditoria errou: é usado nos testes de sessão e de PIN).
-- [ ] `CatalogStore.kt:139` `searchTitles`: 0 chamadas. Remover.
+- [x] `CatalogStore.kt:139` `searchTitles`: 0 chamadas. Remover.
 - [x] `core/common/build.gradle.kts:8` `kotlinx-datetime`: 0 imports. Dependência removida; fica no catálogo (a especificação prevê o uso).
 - [ ] Catálogo `gradle/libs.versions.toml`: `koin-compose` e `androidx-lifecycle-runtime-compose` sem uso. Remover.
 - [ ] `libs.ktor.client.okhttp` duplicado em `apps/android` e `apps/desktop` (já vem de `core/xtream`). Consolidar.
@@ -32,7 +32,7 @@ ProGuard (sem minify).
 - [ ] `SXtream.sq:81-89` `sync_changelog`: tabela sem queries. Manter se o sync for refeito conforme a especificação; senão remover com migração `.sqm`.
 - [ ] `XmltvParser.kt`: só usado em teste, mas exigido pela especificação. **Manter e integrar.**
 - [ ] `UpdateValidator.kt`: só usado em teste, mas exigido. **Manter e integrar.**
-- [ ] `GamesParser.gameState()`, `teamInitials()`: só em teste. Integrar na Home ou remover.
+- [x] `GamesParser.gameState()`, `teamInitials()`: integrados ao Início (Jogos do dia).
 - [ ] `androidx-navigation-compose`, `detekt` e `media3-session` declarados e não usados. A especificação exige os três: decidir entre usar e remover.
 - [x] Player Desktop duplo: o híbrido JavaFX foi arquivado na branch local `arquivo/gemini-player-javafx`; a `main` usa só o VLCJ, como a especificação pede.
 - [x] `scripts/` versionado; `release.ps1` só publica APK assinado com a chave de release; `sync-git.ps1` removido.

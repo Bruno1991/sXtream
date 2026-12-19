@@ -46,6 +46,9 @@ class Media3PlayerController(
     private var attachedView: PlayerView? = null
     private var currentRequest: PlayRequest? = null
     private var usingFallback: Boolean = false
+
+    /** O que a pessoa quer: uma nova tentativa após falha de rede não pode tocar o que ela pausou. */
+    private var wantsToPlay: Boolean = false
     private var authRetryCount: Int = 0
     private var networkRetryCount: Int = 0
     private var pendingRetryRunnable: Runnable? = null
@@ -90,6 +93,7 @@ class Media3PlayerController(
         runOnMain {
             cancelPendingRetry()
             currentRequest = request
+            wantsToPlay = true
             usingFallback = false
             authRetryCount = 0
             networkRetryCount = 0
@@ -131,7 +135,7 @@ class Media3PlayerController(
             exo.seekTo(resumeMs)
         }
         exo.prepare()
-        exo.playWhenReady = true
+        exo.playWhenReady = wantsToPlay
     }
 
     private fun createPlayer(): ExoPlayer {
@@ -213,6 +217,9 @@ class Media3PlayerController(
         val httpCause = findHttpCodeException(error)
         val statusCode = httpCause?.responseCode
 
+        // Mantém a posição: um erro no meio de um filme não pode recomeçar do zero.
+        val resumeAt = if (req.live) 0L else _state.value.positionMs.takeIf { it > 0L } ?: req.resumeMs
+
         // 1. Live window expirada -> volta para o ponto ao vivo
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && networkRetryCount < 3) {
             networkRetryCount++
@@ -226,15 +233,13 @@ class Media3PlayerController(
             if (authRetryCount < 1) {
                 authRetryCount++
                 val activeUrl = if (usingFallback && req.fallbackUrl != null) req.fallbackUrl else req.url
-                // Mantém a posição: um 401 no meio de um filme não pode recomeçar do zero.
-                val resumeAt = if (req.live) 0L else _state.value.positionMs.takeIf { it > 0L } ?: req.resumeMs
                 scheduleRetry(1_200L) { prepareUrl(activeUrl, req.userAgent, resumeAt) }
                 return
             }
             if (!usingFallback && !req.fallbackUrl.isNullOrBlank()) {
                 usingFallback = true
                 authRetryCount = 0
-                prepareUrl(req.fallbackUrl, req.userAgent, 0L)
+                prepareUrl(req.fallbackUrl, req.userAgent, resumeAt)
                 return
             }
         }
@@ -242,14 +247,14 @@ class Media3PlayerController(
         // 3. Erro transitório de rede/IO -> tenta fallback primeiro ou até 3 retries
         if (!usingFallback && !req.fallbackUrl.isNullOrBlank()) {
             usingFallback = true
-            prepareUrl(req.fallbackUrl, req.userAgent, if (req.live) 0L else _state.value.positionMs)
+            prepareUrl(req.fallbackUrl, req.userAgent, resumeAt)
             return
         }
         if (networkRetryCount < 3 && (statusCode == null || statusCode >= 500)) {
             networkRetryCount++
             val activeUrl = if (usingFallback && !req.fallbackUrl.isNullOrBlank()) req.fallbackUrl else req.url
             scheduleRetry(1_500L * networkRetryCount) {
-                prepareUrl(activeUrl, req.userAgent, if (req.live) 0L else _state.value.positionMs)
+                prepareUrl(activeUrl, req.userAgent, resumeAt)
             }
             return
         }
@@ -296,11 +301,29 @@ class Media3PlayerController(
     }
 
     override fun play() {
-        runOnMain { player?.play() }
+        runOnMain {
+            wantsToPlay = true
+            player?.play()
+        }
     }
 
     override fun pause() {
-        runOnMain { player?.pause() }
+        runOnMain {
+            wantsToPlay = false
+            player?.pause()
+        }
+    }
+
+    override fun stop() {
+        runOnMain {
+            cancelPendingRetry()
+            stopTicker()
+            wantsToPlay = false
+            currentRequest = null
+            player?.stop()
+            player?.clearMediaItems()
+            _state.update { PlayerState(aspectMode = it.aspectMode) }
+        }
     }
 
     override fun seekTo(positionMs: Long) {

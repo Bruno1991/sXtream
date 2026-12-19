@@ -99,6 +99,7 @@ class SXtreamSession(
 ) {
     private val background = CoroutineScope(SupervisorJob() + io)
     private val backgroundMutex = Mutex()
+    private val pinMutex = Mutex()
     private val refreshMutexes = MediaKind.entries.associateWith { Mutex() }
     private val refreshing: MutableSet<MediaKind> = ConcurrentHashMap.newKeySet()
 
@@ -208,7 +209,7 @@ class SXtreamSession(
         if (accountInfoAttempt.compareAndSet(last, now)) background.launch { refreshAccountInfo() }
     }
 
-    fun logout() {
+    suspend fun logout() {
         vault.remove(KEY_ACCOUNT)
         _account.value = null
         _accountInfo.value = null
@@ -217,7 +218,7 @@ class SXtreamSession(
     }
 
     /** Apaga o catálogo salvo e avisa as telas, que voltam a importar. */
-    fun clearCatalog() {
+    suspend fun clearCatalog() = withContext(io) {
         catalogGeneration.incrementAndGet()
         catalog.clearAll()
         previews.clear()
@@ -252,15 +253,24 @@ class SXtreamSession(
         vault.put(KEY_PARENTAL, serialized)
     }
 
-    fun setPin(pin: String): String? {
+    suspend fun setPin(pin: String): String? {
         val err = PinHasher.validatePin(pin)
         if (err != null) return err
-        saveParental(_parental.value.copy(enabled = true, pinHash = PinHasher.hash(pin)))
+        val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin) }
+        saveParental(_parental.value.copy(enabled = true, pinHash = hash))
         parentalPolicy.lockNow()
         return null
     }
 
-    fun verifyPin(pin: String): AppResult<Boolean> {
+    /** Configuração e troca de perfil protegidas: verdadeiro enquanto houver PIN e ele não tiver sido digitado. */
+    fun needsPin(): Boolean = _parental.value.pinHash != null && !parentalPolicy.isTemporarilyUnlocked()
+
+    /** PBKDF2 leva mais de um segundo em TV box: roda fora da thread da interface, uma tentativa por vez. */
+    suspend fun verifyPin(pin: String): AppResult<Boolean> = pinMutex.withLock {
+        withContext(Dispatchers.Default) { checkPin(pin) }
+    }
+
+    private fun checkPin(pin: String): AppResult<Boolean> {
         val wait = pinLockout.remainingWaitMillis()
         if (wait > 0L) {
             return AppResult.Err(AppError.Validation("Muitas tentativas. Aguarde ${(wait + 999) / 1000} s."))
@@ -550,7 +560,14 @@ class SXtreamSession(
     suspend fun searchGlobal(query: String): List<MediaItem> {
         val norm = searchKey(query)
         if (norm.isBlank()) return emptyList()
-        return withContext(io) { filterAndSortItems(catalog.searchItems(norm, limitPerKind = 60L), SortOrder.PANEL) }
+        // Perfil infantil e itens ocultos são filtrados depois da consulta: busca mais para não sobrar lista vazia.
+        val filtered = _activeProfile.value.kids || _parental.value.hideLocked
+        val limit = if (filtered) SEARCH_LIMIT * 10 else SEARCH_LIMIT
+        return withContext(io) {
+            filterAndSortItems(catalog.searchItems(norm, limitPerKind = limit.toLong()), SortOrder.PANEL)
+                .groupBy { it.kind }
+                .flatMap { (_, items) -> items.take(SEARCH_LIMIT) }
+        }
     }
 
     // ---------- Favoritos, Progresso e EPG ----------
@@ -671,6 +688,7 @@ class SXtreamSession(
         private const val KEY_PARENTAL = "parental_cfg"
         private const val KEY_ACTIVE_PROFILE = "active_profile_id"
         private const val MAX_INFOS = 40
+        private const val SEARCH_LIMIT = 60
         private const val CATALOG_CHECK_MS = 6L * 3_600_000L
         private const val RETRY_PAUSE_MS = 30_000L
         private const val NEVER = Long.MIN_VALUE

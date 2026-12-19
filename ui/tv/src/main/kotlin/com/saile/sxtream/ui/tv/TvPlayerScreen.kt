@@ -65,7 +65,7 @@ fun TvPlayerScreen(
 
     // Sem foco no Box raiz, CH+/CH−, números e Menu não chegam ao onPreviewKeyEvent.
     // Pede o foco ao abrir e sempre que overlay e diálogo fecham (os botões deles somem).
-    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen) {
+    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, ui.locked == null) {
         if (!ui.trackDialogOpen) runCatching { rootFocus.requestFocus() }
     }
 
@@ -101,12 +101,27 @@ fun TvPlayerScreen(
     BackHandler {
         when {
             ui.trackDialogOpen -> vm.closeTrackDialog()
-            ui.overlayVisible -> vm.hideOverlay()
+            ui.overlayVisible && ui.locked == null -> vm.hideOverlay()
             else -> {
                 vm.stop()
                 onClose()
             }
         }
+    }
+
+    ui.locked?.let { locked ->
+        TvPinDialog(
+            title = "PIN para assistir ${locked.title}",
+            pin = locked.pinInput,
+            error = locked.error,
+            onPinChange = vm::onPinChange,
+            onConfirm = { scope.launch { vm.submitPin() } },
+            onDismiss = {
+                vm.stop()
+                onClose()
+            },
+        )
+        return
     }
 
     Box(

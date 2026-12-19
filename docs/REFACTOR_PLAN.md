@@ -33,12 +33,21 @@ Data: 2026-12-19 | Linha de base: `verificarTudo` verde, 27 testes | Padrão: [S
 - [ ] Testes de lógica comum de `desktopTest` para `commonTest` onde não dependem do mock Ktor.
 
 ## Lote 6: Arquitetura e contratos (revisão manual, item a item)
-- [ ] Dividir `SXtreamSession` (418 linhas, 10 responsabilidades) em repositórios de conta, perfis, catálogo,
+- [ ] Dividir `SXtreamSession` (700 linhas, 10 responsabilidades) em repositórios de conta, perfis, catálogo,
       parental e `PlayRequestFactory`, num módulo `core/data` (hoje mora em `feature/onboarding`).
 - [ ] `feature/onboarding` e `ui/tv` usam `api(...)`: trocar por `implementation` para a fronteira valer no build.
-- [ ] Dividir `AdaptiveBrowseScreens.kt` (485), `AdaptiveApp.kt` (430) e `TvBrowseScreens.kt` (428).
+- [ ] Dividir `AdaptiveBrowseScreens.kt` (465), `TvBrowseScreens.kt` (437) e `TvPlayerScreen.kt` (414).
 - [ ] Persistência do parental: formato caseiro com `\u001F` → JSON serializável (exige migração do salvo).
 - [ ] Navegação manual × Navigation Compose com rotas tipadas (especificação): decidir por ADR.
 
+## Avaliado em 19/12 e adiado (com motivo)
+- [ ] Tabela de ligação `(kind, category_id, item_key)`: a leitura por categoria varre o tipo com `LIKE`. Num banco
+      sintético no PC, 55 ms → 8 ms por carga do Início. Exige a primeira migração `.sqm`; medir no aparelho antes.
+- [ ] Reordenar em memória ao trocar Painel/A–Z/Recentes em vez de reler o banco.
+- [ ] Guardar em um lugar só as listas recentes (`CategoryGridViewModel.recent` e `SXtreamSession.infos`).
+- [ ] Unir `openCatalog` e `loadCatalog`, depois que o Ao vivo também ler por categoria.
+- [ ] Interface de TV: usa o tema novo, mas a organização ainda é a antiga (sem carrossel nem "Ver tudo").
+
 ## Fora de escopo (bugs)
+[AUDIT_REPORT.md](AUDIT_REPORT.md), itens A-12 a A-14, e os que seguem.
 Detalhes em [REVISAO-2026-12-19.md](REVISAO-2026-12-19.md), seção 7 (o que foi corrigido em 19/12 e o que falta).

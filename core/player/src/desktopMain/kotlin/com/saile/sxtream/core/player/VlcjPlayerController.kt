@@ -25,6 +25,7 @@ class VlcjPlayerController : PlayerController {
     private var component: EmbeddedMediaPlayerComponent? = null
     private var currentRequest: PlayRequest? = null
     private var usingFallback: Boolean = false
+    @Volatile
     private var pendingSeekMs: Long = 0L
 
     @Volatile
@@ -99,7 +100,16 @@ class VlcjPlayerController : PlayerController {
     }
 
     override fun pause() {
-        runOnEdt { component?.mediaPlayer()?.controls()?.pause() }
+        // controls().pause() alterna: pausar o que já estava pausado voltaria a tocar.
+        runOnEdt { component?.mediaPlayer()?.controls()?.setPause(true) }
+    }
+
+    override fun stop() {
+        currentRequest = null
+        runOnEdt {
+            component?.mediaPlayer()?.controls()?.stop()
+            _state.update { PlayerState(aspectMode = it.aspectMode) }
+        }
     }
 
     override fun seekTo(positionMs: Long) {
@@ -166,13 +176,16 @@ class VlcjPlayerController : PlayerController {
         }
 
         override fun playing(mediaPlayer: MediaPlayer) {
-            if (pendingSeekMs > 0L) {
-                val seek = pendingSeekMs
-                pendingSeekMs = 0L
-                mediaPlayer.controls().setTime(seek)
-            }
             _state.update { it.copy(status = PlayerStatus.READY, error = null) }
-            refreshTracks()
+            // Chamar o LibVLC de dentro do próprio evento pode travar: submit executa fora dele.
+            mediaPlayer.submit {
+                if (pendingSeekMs > 0L) {
+                    val seek = pendingSeekMs
+                    pendingSeekMs = 0L
+                    mediaPlayer.controls().setTime(seek)
+                }
+                refreshTracks()
+            }
         }
 
         override fun paused(mediaPlayer: MediaPlayer) {

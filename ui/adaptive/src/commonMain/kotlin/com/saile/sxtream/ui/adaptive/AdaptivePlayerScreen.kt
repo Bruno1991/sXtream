@@ -70,7 +70,7 @@ fun AdaptivePlayerScreen(
     val scope = rememberCoroutineScope()
     var dragged by remember { mutableStateOf<Float?>(null) }
 
-    AdaptivePlayerFullscreenEffect(fullscreen = true)
+    AdaptivePlayerFullscreenEffect(fullscreen = ui.locked == null)
 
     LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, pState.status, dragged != null) {
         if (dragged == null && ui.overlayVisible && !ui.trackDialogOpen && pState.status == PlayerStatus.READY) {
@@ -94,12 +94,27 @@ fun AdaptivePlayerScreen(
     AdaptiveBackHandler {
         when {
             ui.trackDialogOpen -> vm.closeTrackDialog()
-            ui.overlayVisible -> vm.hideOverlay()
+            ui.overlayVisible && ui.locked == null -> vm.hideOverlay()
             else -> {
                 vm.stop()
                 onClose()
             }
         }
+    }
+
+    ui.locked?.let { locked ->
+        AdaptivePinDialog(
+            title = "PIN para assistir ${locked.title}",
+            pin = locked.pinInput,
+            error = locked.error,
+            onPinChange = vm::onPinChange,
+            onConfirm = { scope.launch { vm.submitPin() } },
+            onDismiss = {
+                vm.stop()
+                onClose()
+            },
+        )
+        return
     }
 
     Box(

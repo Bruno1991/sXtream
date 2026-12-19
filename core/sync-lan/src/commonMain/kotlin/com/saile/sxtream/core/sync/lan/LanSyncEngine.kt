@@ -55,11 +55,10 @@ class LanSyncEngine(
         onMerged: (SyncSnapshot) -> Unit,
     ) {
         if (scope != null) return
-        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        scope = newScope
-
         // 1. Servidor TCP local para troca cifrada
         val server = runCatching { ServerSocket(0) }.getOrNull() ?: return
+        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope = newScope
         tcpServer = server
         listeningTcpPort = server.localPort
 
@@ -119,6 +118,8 @@ class LanSyncEngine(
                     }
                 }
             }
+            // Se stop() veio antes de o socket ser publicado, só este laço pode liberar a porta.
+            runCatching { udp.close() }
         }
     }
 

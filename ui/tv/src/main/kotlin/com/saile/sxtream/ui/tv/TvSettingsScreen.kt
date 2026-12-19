@@ -148,8 +148,10 @@ fun TvSettingsScreen(
                                 label = "Sair",
                                 danger = true,
                                 onClick = {
-                                    vm.logout()
-                                    onLoggedOut()
+                                    scope.launch {
+                                        vm.logout()
+                                        onLoggedOut()
+                                    }
                                 },
                             )
                         }
@@ -284,7 +286,7 @@ fun TvSettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TvButton(label = "Limpar histórico", onClick = vm::clearHistory)
                                 TvButton(label = "Limpar favoritos", onClick = vm::clearFavorites)
-                                TvButton(label = "Limpar cache do catálogo", onClick = vm::clearCatalogCache)
+                                TvButton(label = "Limpar cache do catálogo", onClick = { scope.launch { vm.clearCatalogCache() } })
                             }
                         }
                     }
@@ -310,7 +312,7 @@ fun TvSettingsScreen(
                 pin = state.pinInput,
                 error = state.error,
                 onPinChange = vm::onPinInputChange,
-                onConfirm = vm::submitPinDialog,
+                onConfirm = { scope.launch { vm.submitPinDialog() } },
                 onDismiss = vm::dismissPinDialog,
             )
         }

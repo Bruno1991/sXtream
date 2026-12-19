@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +54,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
 import com.saile.sxtream.ui.design.SxIcons
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,6 +63,7 @@ fun AdaptiveProfilesScreen(
     onProfileSelected: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { vm.refresh() }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -100,8 +103,7 @@ fun AdaptiveProfilesScreen(
                             if (state.managing) {
                                 vm.startEdit(profile)
                             } else {
-                                vm.selectProfile(profile.id)
-                                onProfileSelected()
+                                if (vm.selectProfile(profile.id)) onProfileSelected()
                             }
                         },
                     ) {
@@ -133,11 +135,11 @@ fun AdaptiveProfilesScreen(
 
         if (state.pinPromptVisible) {
             AdaptivePinDialog(
-                title = "Digite o PIN do perfil principal",
+                title = "Digite o PIN parental",
                 pin = state.pinInput,
                 error = state.error,
                 onPinChange = vm::onPinChange,
-                onConfirm = vm::submitPin,
+                onConfirm = { scope.launch { if (vm.submitPin()) onProfileSelected() } },
                 onDismiss = vm::dismissPin,
             )
         }

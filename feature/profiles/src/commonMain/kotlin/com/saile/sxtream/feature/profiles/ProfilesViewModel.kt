@@ -48,14 +48,25 @@ class ProfilesViewModel(
         }
     }
 
-    fun selectProfile(profileId: String) {
+    /** Perfil que espera o PIN para ser aberto; `null` quando o PIN é para gerenciar perfis. */
+    private var waitingForPin: String? = null
+
+    /** Sair de um perfil infantil exige o PIN, quando há um. Devolve se o perfil já pode ser aberto. */
+    fun selectProfile(profileId: String): Boolean {
+        val target = session.profiles.value.firstOrNull { it.id == profileId } ?: return false
+        if (session.activeProfile.value.kids && !target.kids && session.needsPin()) {
+            waitingForPin = profileId
+            _state.update { it.copy(pinPromptVisible = true, pinInput = "", error = null) }
+            return false
+        }
         session.selectProfile(profileId)
         refresh()
+        return true
     }
 
     fun requestManage() {
-        val cfg = session.parental.value
-        if (cfg.pinHash != null && !session.parentalPolicy.isTemporarilyUnlocked()) {
+        if (session.needsPin()) {
+            waitingForPin = null
             _state.update { it.copy(pinPromptVisible = true, pinInput = "", error = null) }
         } else {
             _state.update { it.copy(managing = !it.managing, creatingNew = false, editingProfile = null, error = null) }
@@ -67,20 +78,18 @@ class ProfilesViewModel(
         _state.update { it.copy(pinInput = filtered, error = null) }
     }
 
-    fun submitPin() {
-        when (val res = session.verifyPin(_state.value.pinInput)) {
+    /** Devolve se o PIN liberou um perfil, que a tela deve abrir. */
+    suspend fun submitPin(): Boolean {
+        val profileId = waitingForPin
+        return when (val res = session.verifyPin(_state.value.pinInput)) {
             is AppResult.Ok -> {
-                _state.update {
-                    it.copy(
-                        pinPromptVisible = false,
-                        pinInput = "",
-                        managing = true,
-                        error = null,
-                    )
-                }
+                waitingForPin = null
+                _state.update { it.copy(pinPromptVisible = false, pinInput = "", managing = profileId == null, error = null) }
+                profileId != null && selectProfile(profileId)
             }
             is AppResult.Err -> {
                 _state.update { it.copy(error = res.error.message, pinInput = "") }
+                false
             }
         }
     }

@@ -134,8 +134,10 @@ fun AdaptiveSettingsScreen(
                         }
                         Button(
                             onClick = {
-                                vm.logout()
-                                onLoggedOut()
+                                scope.launch {
+                                    vm.logout()
+                                    onLoggedOut()
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = SlatePalette.Danger),
                         ) {
@@ -248,7 +250,7 @@ fun AdaptiveSettingsScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = vm::clearHistory) { Text("Limpar histórico") }
                             OutlinedButton(onClick = vm::clearFavorites) { Text("Limpar favoritos") }
-                            OutlinedButton(onClick = vm::clearCatalogCache) { Text("Limpar cache") }
+                            OutlinedButton(onClick = { scope.launch { vm.clearCatalogCache() } }) { Text("Limpar cache") }
                         }
                     }
                 }
@@ -272,7 +274,7 @@ fun AdaptiveSettingsScreen(
                 pin = state.pinInput,
                 error = state.error,
                 onPinChange = vm::onPinInputChange,
-                onConfirm = vm::submitPinDialog,
+                onConfirm = { scope.launch { vm.submitPinDialog() } },
                 onDismiss = vm::dismissPinDialog,
             )
         }

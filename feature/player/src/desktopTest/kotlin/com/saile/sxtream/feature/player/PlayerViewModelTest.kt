@@ -8,6 +8,7 @@ import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
 import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.LiveChannel
+import com.saile.sxtream.core.model.Movie
 import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.model.Series
 import com.saile.sxtream.core.model.SeriesDetails
@@ -58,6 +59,7 @@ class PlayerViewModelTest {
         }
 
         override fun play() { _state.update { it.copy(status = PlayerStatus.READY) } }
+        override fun stop() { _state.value = PlayerState() }
         override fun pause() { _state.update { it.copy(status = PlayerStatus.PAUSED) } }
         override fun seekTo(positionMs: Long) { _state.update { it.copy(positionMs = positionMs) } }
         override fun selectAudio(trackId: String) = Unit
@@ -154,5 +156,47 @@ class PlayerViewModelTest {
         } finally {
             server.stop(100, 500)
         }
+    }
+
+    @Test
+    fun `título bloqueado só toca depois do PIN, venha de onde vier`() = runBlocking {
+        val db = createDatabase(DatabaseDriverFactory().createDriver())
+        val vault = InMemorySecretVault()
+        vault.put("account_json", """{"server":"http://127.0.0.1:9999","username":"u","password":"p"}""")
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+        session.setPin("2580")
+        val movie = Movie("vod:9", "9", "Filme XXX", "Filme", listOf("9"), "", true, 0L, 1, "filme")
+        val controller = FakePlayerController()
+        val vm = PlayerViewModel(session, controller)
+
+        vm.playMovie(movie, resumeMs = 5_000L)
+        assertEquals("Filme", vm.ui.value.locked?.title)
+        assertTrue(controller.playedRequests.isEmpty())
+
+        vm.onPinChange("1111")
+        vm.submitPin()
+        assertTrue(controller.playedRequests.isEmpty())
+
+        vm.onPinChange("2580")
+        vm.submitPin()
+        assertNull(vm.ui.value.locked)
+        assertEquals(5_000L, controller.playedRequests.single().resumeMs)
+    }
+
+    @Test
+    fun `sair do player encerra a conexão e esquece o canal`() = runBlocking {
+        val db = createDatabase(DatabaseDriverFactory().createDriver())
+        val vault = InMemorySecretVault()
+        vault.put("account_json", """{"server":"http://127.0.0.1:9999","username":"u","password":"p"}""")
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+        val channel = LiveChannel("live:1", "1", "Globo", "Globo", listOf("10"), "", false, 0L, 1, "globo")
+        val controller = FakePlayerController()
+        val vm = PlayerViewModel(session, controller)
+        vm.playLive(channel, listOf(channel, channel.copy(key = "live:2", id = "2")))
+
+        vm.stop()
+        assertEquals(PlayerStatus.IDLE, controller.state.value.status)
+        vm.zap(+1)
+        assertEquals(1, controller.playedRequests.size, "atalho de canal com o player fechado não pode tocar")
     }
 }

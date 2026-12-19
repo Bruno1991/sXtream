@@ -70,7 +70,7 @@ class SettingsViewModel(
         val snap = buildSnapshot()
         _state.update {
             snap.copy(
-                advancedExpanded = it.advancedExpanded,
+                advancedExpanded = it.advancedExpanded && !advancedLocked(),
                 feedback = it.feedback,
                 refreshingCatalog = it.refreshingCatalog,
                 syncingLan = it.syncingLan,
@@ -105,10 +105,11 @@ class SettingsViewModel(
     fun onUserAgentChange(value: String) =
         _state.update { it.copy(userAgent = value, error = null) }
 
+    private fun advancedLocked(): Boolean = session.parental.value.protectSettings && session.needsPin()
+
     fun toggleAdvanced() {
-        val cfg = session.parental.value
-        if (!_state.value.advancedExpanded && cfg.enabled && cfg.protectSettings && cfg.pinHash != null && !session.parentalPolicy.isTemporarilyUnlocked()) {
-            _state.update { it.copy(pinDialogMode = PinDialogMode.VERIFY, pinInput = "", error = null) }
+        if (!_state.value.advancedExpanded && advancedLocked()) {
+            openVerifyPinDialog()
             return
         }
         _state.update { it.copy(advancedExpanded = !it.advancedExpanded, error = null) }
@@ -146,7 +147,7 @@ class SettingsViewModel(
         }
     }
 
-    fun logout() {
+    suspend fun logout() {
         session.logout()
         _state.value = buildSnapshot().copy(feedback = "Conta desconectada.")
     }
@@ -168,15 +169,35 @@ class SettingsViewModel(
 
     // ---------- Controle Parental ----------
 
-    fun openCreatePinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.CREATE, pinInput = "", error = null) }
-    fun openVerifyPinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.VERIFY, pinInput = "", error = null) }
-    fun dismissPinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.NONE, pinInput = "", error = null) }
+    /** O que fazer depois que o PIN atual for confirmado. */
+    private var afterPin: (() -> Unit)? = null
+
+    /** Com PIN definido, trocar o PIN ou afrouxar o bloqueio exige digitá-lo antes. */
+    private fun withPin(action: () -> Unit) {
+        if (!session.needsPin()) return action()
+        openVerifyPinDialog()
+        afterPin = action
+    }
+
+    fun openCreatePinDialog() = withPin(::showCreatePinDialog)
+
+    private fun showCreatePinDialog() = _state.update { it.copy(pinDialogMode = PinDialogMode.CREATE, pinInput = "", error = null) }
+
+    fun openVerifyPinDialog() {
+        afterPin = null
+        _state.update { it.copy(pinDialogMode = PinDialogMode.VERIFY, pinInput = "", error = null) }
+    }
+
+    fun dismissPinDialog() {
+        afterPin = null
+        _state.update { it.copy(pinDialogMode = PinDialogMode.NONE, pinInput = "", error = null) }
+    }
 
     fun onPinInputChange(value: String) {
         _state.update { it.copy(pinInput = value.filter { ch -> ch.isDigit() }.take(8), error = null) }
     }
 
-    fun submitPinDialog() {
+    suspend fun submitPinDialog() {
         val cur = _state.value
         when (cur.pinDialogMode) {
             PinDialogMode.CREATE -> {
@@ -209,6 +230,8 @@ class SettingsViewModel(
                                 error = null,
                             )
                         }
+                        afterPin?.invoke()
+                        afterPin = null
                     }
                     is AppResult.Err -> _state.update { it.copy(error = res.error.message, pinInput = "") }
                 }
@@ -217,7 +240,7 @@ class SettingsViewModel(
         }
     }
 
-    fun updateParental(transform: (ParentalConfig) -> ParentalConfig) {
+    fun updateParental(transform: (ParentalConfig) -> ParentalConfig) = withPin {
         val next = transform(session.parental.value)
         session.saveParental(next)
         _state.update { it.copy(parental = next, parentalUnlocked = session.parentalPolicy.isTemporarilyUnlocked()) }
@@ -279,7 +302,7 @@ class SettingsViewModel(
         _state.update { it.copy(accountInfo = session.accountInfo.value) }
     }
 
-    fun clearCatalogCache() {
+    suspend fun clearCatalogCache() {
         session.clearCatalog()
         _state.update { it.copy(feedback = "Cache do catálogo limpo.") }
     }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SXtreamSpacing
 import com.saile.sxtream.ui.design.SlatePalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun TvProfilesScreen(
@@ -40,6 +42,7 @@ fun TvProfilesScreen(
     onProfileSelected: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { vm.refresh() }
 
     Box(
@@ -79,8 +82,7 @@ fun TvProfilesScreen(
                             if (state.managing) {
                                 vm.startEdit(profile)
                             } else {
-                                vm.selectProfile(profile.id)
-                                onProfileSelected()
+                                if (vm.selectProfile(profile.id)) onProfileSelected()
                             }
                         },
                         selected = profile.id == state.activeProfile.id,
@@ -159,11 +161,11 @@ fun TvProfilesScreen(
         // Modal de PIN parental
         if (state.pinPromptVisible) {
             TvPinDialog(
-                title = "Digite o PIN do perfil principal",
+                title = "Digite o PIN parental",
                 pin = state.pinInput,
                 error = state.error,
                 onPinChange = vm::onPinChange,
-                onConfirm = vm::submitPin,
+                onConfirm = { scope.launch { if (vm.submitPin()) onProfileSelected() } },
                 onDismiss = vm::dismissPin,
             )
         }

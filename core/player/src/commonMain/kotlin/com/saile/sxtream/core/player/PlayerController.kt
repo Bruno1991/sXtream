@@ -52,6 +52,9 @@ interface PlayerController {
     fun load(request: PlayRequest)
     fun play()
     fun pause()
+
+    /** Encerra a reprodução e fecha a conexão com o servidor (há painéis que só aceitam uma). */
+    fun stop()
     fun seekTo(positionMs: Long)
     fun selectAudio(trackId: String)
     fun selectSubtitle(trackId: String?)

@@ -14,14 +14,17 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 .\gradlew.bat :tools:mock-xtream:run        # sobe mock-xtream em http://127.0.0.1:8790
 .\gradlew.bat :apps:desktop:run             # abre o app Desktop
 .\gradlew.bat :apps:android:assembleDebug   # gera APK debug
+.\gradlew.bat :apps:android:assemblePrevia  # APK otimizado como o de release, com a chave de debug
 ```
 
 ## Arquitetura resumida
 - `build-logic/`: convention plugins (`sxtream.kmp.library`, `sxtream.android.app`, `sxtream.desktop.app`, `sxtream.compose`, `sxtream.test`).
 - `core/*`: domínio puro, utilitários (`redact`, `AppClock`, `AppResult`), cliente Xtream, banco SQLDelight, EPG, segurança, controle parental, player, modelo de sync e atualização.
 - `feature/*`: ViewModels multiplataforma e casos de uso (**sem Compose**).
-- `ui/design`: tema Slate, tipografia e espaçamentos.
-- `ui/adaptive`: telas Compose Multiplatform para toque e mouse (celular, tablet e PC).
+- `ui/design`: tema, ícones (`SxIcons`, desenhados no projeto) e avatares.
+- `ui/adaptive`: telas Compose Multiplatform para toque e mouse. Abas Início, Ao vivo, Filmes, Séries e Conta: barra
+  inferior no celular, trilho lateral nas telas largas. A organização segue a de um app de referência escolhido pelo
+  usuário; nenhum código, ícone, imagem ou marca de terceiros entra no repositório.
 - `ui/tv`: telas exclusivas em **Compose for TV** (`androidx.tv.material3`), somente Android.
 - `apps/android` e `apps/desktop`: pontos de entrada e integrações nativas.
 - `tools/mock-xtream`: servidor Ktor simulado para desenvolvimento e testes.
@@ -46,13 +49,22 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **Catálogo permanente:** abre sempre do banco, sem validade; após 6 h confere o painel em segundo plano
   (`SXtreamSession.refreshInBackground`) e `CatalogStore.syncMediaItems` grava só a diferença. O protocolo Xtream não
   tem consulta incremental: a lista é baixada inteira, por isso a conferência automática não roda em rede tarifada.
-  Telas novas que listam catálogo chamam `vm.load()` e depois `vm.keepUpdated()`.
+  Telas novas que listam catálogo herdam de `CatalogViewModel` e chamam `vm.load()` e depois `vm.keepUpdated()`.
+- **Fluidez se mede na prévia:** Compose em APK debug engasga muito mais. Use `assemblePrevia` (não depurável, R8) para
+  testar no aparelho e medir com `dumpsys gfxinfo`; instala por cima do debug, pois a assinatura é a mesma.
+- **Só a categoria aberta é lida do banco:** `openCatalog` devolve as categorias e `categoryItems` os itens. Não use
+  `loadCatalog` (catálogo inteiro) para filmes e séries; passam de 20 mil itens.
+- **Busca FTS com `CROSS JOIN`:** com `INNER JOIN` o SQLite varre os itens e repete o `MATCH` em cada um (segundos).
+- **Bloqueio por PIN é conferido no player** (`PlayerViewModel.heldByPin`), por onde tudo toca; a tela não precisa
+  conferir. Ao sair use `stop()`, que fecha a conexão: há painéis que só aceitam uma.
+- **Edição sem `.sqm`:** o banco ainda não tem migrações. Mudar tabela exige a primeira migração, senão quem já tem o
+  app perde perfis e favoritos.
 
 ## Status real (revisão de 19/12/2026)
 As fases 0–5 foram implementadas pelo Gemini em 17/12/2026 **sem as aprovações e verificações exigidas** pela
 especificação (`PROMPT-sXtream-kotlin.md`, fora do git). Nenhuma fase está "validada". O que falta e o que
 diverge está em `docs/REVISAO-2026-12-19.md`; o plano de padronização em `docs/REFACTOR_PLAN.md` e a limpeza em
-`docs/LEGACY_AUDIT.md`. Não marque fase como concluída sem evidência (testes, aparelho) e OK do usuário.
+`docs/LEGACY_AUDIT.md`. A auditoria de bugs e segurança está em `docs/AUDIT_REPORT.md`. Não marque fase como concluída sem evidência (testes, aparelho) e OK do usuário.
 
 - Existe: core (cliente Xtream, parse, banco, PIN, parental, cofres), ViewModels, telas TV e adaptativas, player
   Media3 (Android) e VLCJ (Desktop; exige VLC 64-bit instalado), sync em LAN simplificado.
