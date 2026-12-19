@@ -76,21 +76,18 @@ fun TvOnboardingScreen(
                 modifier = Modifier.initialFocus(),
                 placeholder = "http://servidor:8080",
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                TvTextField(
-                    value = state.username,
-                    onValueChange = vm::onUsernameChange,
-                    label = "Usuário",
-                    modifier = Modifier.weight(1f),
-                )
-                TvTextField(
-                    value = state.password,
-                    onValueChange = vm::onPasswordChange,
-                    label = "Senha",
-                    isPassword = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            // Um embaixo do outro: com controle que se apresenta como teclado, a seta para o lado só move o cursor.
+            TvTextField(
+                value = state.username,
+                onValueChange = vm::onUsernameChange,
+                label = "Usuário",
+            )
+            TvTextField(
+                value = state.password,
+                onValueChange = vm::onPasswordChange,
+                label = "Senha",
+                isPassword = true,
+            )
 
             Text(
                 text = "User-Agent",

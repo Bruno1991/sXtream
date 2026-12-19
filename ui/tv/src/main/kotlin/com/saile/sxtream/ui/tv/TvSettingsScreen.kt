@@ -120,21 +120,18 @@ fun TvSettingsScreen(
                             onValueChange = vm::onServerChange,
                             label = "Servidor ou link M3U",
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            TvTextField(
-                                value = state.username,
-                                onValueChange = vm::onUsernameChange,
-                                label = "Usuário",
-                                modifier = Modifier.weight(1f),
-                            )
-                            TvTextField(
-                                value = state.password,
-                                onValueChange = vm::onPasswordChange,
-                                label = "Senha",
-                                isPassword = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        // Um embaixo do outro: com controle que se apresenta como teclado, a seta para o lado só move o cursor.
+                        TvTextField(
+                            value = state.username,
+                            onValueChange = vm::onUsernameChange,
+                            label = "Usuário",
+                        )
+                        TvTextField(
+                            value = state.password,
+                            onValueChange = vm::onPasswordChange,
+                            label = "Senha",
+                            isPassword = true,
+                        )
                         state.accountInfo?.let { info ->
                             Text(
                                 text = "Status: ${info.statusLabel} · Conexões: ${info.activeConnections}/${info.maxConnections}",
