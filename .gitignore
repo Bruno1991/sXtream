@@ -21,3 +21,5 @@ Thumbs.db
 
 # Prompt inicial de referência local
 PROMPT-sXtream-kotlin.md
+
+__pycache__/
