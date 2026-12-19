@@ -317,12 +317,10 @@ fun TvPlayerScreen(
                     }
                     TvButton(label = "Áudio / Legendas", onClick = vm::openTrackDialog)
                     TvButton(label = "Tela: ${aspectLabel(pState.aspectMode)}", onClick = vm::cycleAspectMode)
-                    if (ui.nextEpisode != null && ui.series != null) {
-                        val nextEp = ui.nextEpisode!!
-                        val series = ui.series!!
+                    ui.nextEpisode?.let { next ->
                         TvButton(
-                            label = "Próximo: T${nextEp.season}E${nextEp.number}",
-                            onClick = { vm.playEpisode(series, nextEp, null, 0L) },
+                            label = "Próximo: T${next.season}E${next.number}",
+                            onClick = { scope.launch { vm.playNextEpisode() } },
                         )
                     }
                     TvButton(label = "Sair", onClick = { vm.stop(); onClose() })

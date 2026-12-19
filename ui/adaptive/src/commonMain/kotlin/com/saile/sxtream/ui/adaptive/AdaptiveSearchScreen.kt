@@ -96,12 +96,9 @@ fun AdaptiveSearchScreen(
 
 @Composable
 private fun ResultRow(label: String, results: List<MediaItem>, onOpen: (MediaItem) -> Unit, onSeeAll: () -> Unit) {
-    Column {
-        AdaptiveSectionHeader("$label (${results.size})", Modifier.padding(horizontal = 16.dp), onSeeAll)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(results, key = { it.key }) { item ->
-                AdaptiveMediaCard(item.title, item.iconUrl, item.kind, onClick = { onOpen(item) }, modifier = Modifier.width(112.dp))
-            }
+    AdaptiveShelf("$label (${results.size})", onSeeAll) {
+        items(results, key = { it.key }) { item ->
+            AdaptiveMediaCard(item.title, item.iconUrl, item.kind, onClick = { onOpen(item) }, modifier = Modifier.width(ShelfCardWidth))
         }
     }
 }

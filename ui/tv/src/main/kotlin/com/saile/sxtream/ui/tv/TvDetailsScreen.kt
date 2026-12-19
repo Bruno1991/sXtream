@@ -42,7 +42,7 @@ import com.saile.sxtream.ui.design.SlatePalette
 fun TvDetailsScreen(
     vm: DetailsViewModel,
     onPlayMovie: (Movie, Long) -> Unit,
-    onPlayEpisode: (Series, Episode, Episode?, Long) -> Unit,
+    onPlayEpisode: (Series, Episode, Long) -> Unit,
     onBack: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
@@ -134,9 +134,8 @@ fun TvDetailsScreen(
                 ) {
                     items(state.currentEpisodes, key = { it.key }) { ep ->
                         val prog = state.episodeProgress[ep.id]
-                        val resumeMs = if (prog != null && !prog.completed) prog.positionMs else 0L
                         TvCardSurface(
-                            onClick = { onPlayEpisode(series, ep, vm.findNextEpisode(ep), resumeMs) },
+                            onClick = { onPlayEpisode(series, ep, prog?.resumeMs ?: 0L) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(

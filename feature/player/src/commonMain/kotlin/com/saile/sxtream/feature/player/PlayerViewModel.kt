@@ -1,10 +1,9 @@
 package com.saile.sxtream.feature.player
 
+import com.saile.sxtream.core.common.AppResult
 import com.saile.sxtream.core.epg.epgNowNext
 import com.saile.sxtream.core.model.EpgNowNext
-import com.saile.sxtream.core.common.AppResult
 import com.saile.sxtream.core.model.Episode
-import com.saile.sxtream.core.model.EpisodeRef
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.MediaKind
@@ -16,10 +15,12 @@ import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.player.PlayerState
 import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class PlayerUiState(
     val request: PlayRequest? = null,
@@ -62,35 +63,21 @@ class PlayerViewModel(
         loadLiveExtras(channel, channelList)
     }
 
-    /** Programação e lista para o zapping chegam depois: o vídeo não espera por elas. */
-    private suspend fun loadLiveExtras(channel: LiveChannel, channelList: List<LiveChannel>) {
-        if (channelList.size <= 1) {
-            val siblings = channel.categoryIds.firstOrNull()
-                ?.let { session.categoryItems(MediaKind.LIVE, it) }
-                .orEmpty()
-                .filterIsInstance<LiveChannel>()
-            val index = siblings.indexOfFirst { it.id == channel.id }
-            if (index >= 0) {
-                _ui.update { if (it.liveChannel?.id == channel.id) it.copy(channelList = siblings, currentChannelIndex = index) else it }
-            }
-        }
+    /** Programação e lista para o zapping chegam depois, cada uma no seu tempo: o vídeo não espera por elas. */
+    private suspend fun loadLiveExtras(channel: LiveChannel, channelList: List<LiveChannel>) = coroutineScope {
+        if (channelList.size <= 1) launch { loadSiblings(channel) }
         val (entries, nowNext) = session.loadShortEpg(channel)
         _ui.update {
             if (it.liveChannel?.id == channel.id) it.copy(request = it.request?.copy(epg = entries), epgNowNext = nowNext) else it
         }
     }
 
-    /** Descobre o episódio seguinte quando quem abriu o player não sabia (retomada direta do Início). */
-    suspend fun resolveNextEpisode() {
-        val current = _ui.value
-        val series = current.series ?: return
-        val episode = current.episode ?: return
-        if (current.nextEpisode != null) return
-        val details = (session.seriesInfo(series.id) as? AppResult.Ok)?.value ?: return
-        val ordered = details.seasons.sortedBy { it.number }.flatMap { it.episodes }
-        val index = ordered.indexOfFirst { it.id == episode.id }
-        val next = if (index >= 0) ordered.getOrNull(index + 1) else null
-        _ui.update { if (it.episode?.id == episode.id) it.copy(nextEpisode = next) else it }
+    private suspend fun loadSiblings(channel: LiveChannel) {
+        val categoryId = channel.categoryIds.firstOrNull() ?: return
+        val siblings = session.categoryItems(MediaKind.LIVE, categoryId).filterIsInstance<LiveChannel>()
+        val index = siblings.indexOfFirst { it.id == channel.id }
+        if (index < 0) return
+        _ui.update { if (it.liveChannel?.id == channel.id) it.copy(channelList = siblings, currentChannelIndex = index) else it }
     }
 
     fun playMovie(movie: Movie, resumeMs: Long = 0L) {
@@ -104,17 +91,28 @@ class PlayerViewModel(
         controller.play()
     }
 
-    fun playEpisode(series: Series, episode: Episode, nextEpisode: Episode?, resumeMs: Long = 0L) {
+    /** Toca na hora; o episódio seguinte é descoberto depois, pela ficha da série. */
+    suspend fun playEpisode(series: Series, episode: Episode, resumeMs: Long = 0L) {
         val req = session.buildEpisodePlayRequest(series, episode, resumeMs) ?: return
         _ui.value = PlayerUiState(
             request = req,
             series = series,
             episode = episode,
-            nextEpisode = nextEpisode,
             overlayVisible = true,
         )
         controller.load(req)
         controller.play()
+        val details = (session.seriesInfo(series.id) as? AppResult.Ok)?.value ?: return
+        val next = details.episodeAfter(episode.id)
+        _ui.update { if (it.episode?.id == episode.id) it.copy(nextEpisode = next) else it }
+    }
+
+    suspend fun playNextEpisode() {
+        val current = _ui.value
+        val series = current.series ?: return
+        val next = current.nextEpisode ?: return
+        saveProgressSnapshot()
+        playEpisode(series, next)
     }
 
     /**
@@ -203,8 +201,7 @@ class PlayerViewModel(
         val st = controller.state.value
         if (st.positionMs < 5_000L) return
         val completed = st.durationMs > 0L && st.positionMs >= (st.durationMs * 92L / 100L)
-        val epRef = current.episode?.let { EpisodeRef(it.id, it.extension, it.season, it.number, it.title) }
-        session.recordPlayback(item, st.positionMs, st.durationMs, completed, epRef)
+        session.recordPlayback(item, st.positionMs, st.durationMs, completed, current.episode?.toRef())
     }
 
     fun stop() {

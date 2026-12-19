@@ -2,7 +2,6 @@ package com.saile.sxtream.core.database
 
 import com.saile.sxtream.core.model.Category
 import com.saile.sxtream.core.model.MediaKind
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.nio.file.Files
@@ -34,7 +33,7 @@ class DatabaseDriverFactoryTest {
         driver1.close()
 
         val (second, driver2) = openStore()
-        assertEquals(1, second.observeCategories(MediaKind.LIVE).first().size)
+        assertEquals(1, second.getCategories(MediaKind.LIVE).size)
         driver2.close()
     }
 
@@ -46,11 +45,11 @@ class DatabaseDriverFactoryTest {
         legacy.close()
 
         val (store, driver) = openStore()
-        assertEquals(0, store.observeCategories(MediaKind.LIVE).first().size)
+        assertEquals(0, store.getCategories(MediaKind.LIVE).size)
         driver.close()
 
         val (again, driver2) = openStore()
-        assertEquals(0, again.observeCategories(MediaKind.LIVE).first().size)
+        assertEquals(0, again.getCategories(MediaKind.LIVE).size)
         driver2.close()
     }
 }

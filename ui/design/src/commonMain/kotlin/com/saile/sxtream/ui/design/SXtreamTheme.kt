@@ -39,11 +39,6 @@ object SxColors {
 }
 
 object SXtreamSpacing {
-    val Xs = 4.dp
-    val Sm = 8.dp
-    val Md = 16.dp
-    val Lg = 24.dp
-    val Xl = 32.dp
     val TvSafeHorizontal = 48.dp
     val TvSafeVertical = 27.dp
 }

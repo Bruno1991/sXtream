@@ -1,7 +1,5 @@
 package com.saile.sxtream.core.database
 
-import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.EpgEntry
 import com.saile.sxtream.core.model.EpisodeRef
@@ -9,18 +7,11 @@ import com.saile.sxtream.core.model.Favorite
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Profile
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /** Repositório local de perfis, favoritos, progresso e EPG sobre SQLDelight. */
-class UserDataStore(
-    private val db: SXtreamDatabase,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
-) {
+class UserDataStore(db: SXtreamDatabase) {
     private val q = db.sXtreamQueries
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -36,11 +27,6 @@ class UserDataStore(
     fun getProfiles(): List<Profile> {
         ensureMainProfile()
         return q.selectAllProfiles().executeAsList().map(::toProfile)
-    }
-
-    fun observeProfiles(): Flow<List<Profile>> {
-        ensureMainProfile()
-        return q.selectAllProfiles().asFlow().mapToList(io).map { it.map(::toProfile) }
     }
 
     fun upsertProfile(profile: Profile) {
@@ -63,21 +49,6 @@ class UserDataStore(
     }
 
     // ---------- Favoritos ----------
-
-    fun observeFavorites(profileId: String): Flow<List<Favorite>> =
-        q.selectFavoritesByProfile(profileId).asFlow().mapToList(io).map { rows ->
-            rows.map { r ->
-                Favorite(
-                    profileId = r.profile_id,
-                    itemKey = r.item_key,
-                    kind = MediaKind.valueOf(r.kind),
-                    itemId = r.item_id,
-                    title = r.title,
-                    iconUrl = r.icon_url,
-                    addedAtMillis = r.added_at_millis,
-                )
-            }
-        }
 
     fun getFavorites(profileId: String): List<Favorite> =
         q.selectFavoritesByProfile(profileId).executeAsList().map { r ->
@@ -120,11 +91,6 @@ class UserDataStore(
     fun clearFavorites(profileId: String) = q.deleteFavoritesByProfile(profileId)
 
     // ---------- Progresso / Continuar assistindo ----------
-
-    fun observeProgress(profileId: String, limit: Long = 40L): Flow<List<PlaybackProgress>> =
-        q.selectProgressByProfile(profileId, limit).asFlow().mapToList(io).map { rows ->
-            rows.map(::toProgress)
-        }
 
     fun getProgress(profileId: String, limit: Long = 60L): List<PlaybackProgress> =
         q.selectProgressByProfile(profileId, limit).executeAsList().map(::toProgress)

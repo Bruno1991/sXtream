@@ -17,11 +17,9 @@ import com.saile.sxtream.core.xtream.isGamesCategory
 import com.saile.sxtream.core.xtream.isGamesOfDayCategory
 import com.saile.sxtream.core.xtream.parseGame
 import com.saile.sxtream.feature.onboarding.CatalogViewKey
+import com.saile.sxtream.feature.onboarding.CatalogViewModel
 import com.saile.sxtream.feature.onboarding.SXtreamSession
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,9 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 data class GameOfDayItem(
@@ -77,76 +72,62 @@ sealed interface ResumeTarget {
 }
 
 class HomeViewModel(
-    private val session: SXtreamSession,
-) {
+    session: SXtreamSession,
+) : CatalogViewModel(session, MediaKind.LIVE, MediaKind.VOD, MediaKind.SERIES) {
     private val _state = MutableStateFlow(HomeUiState(loading = true))
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val loadMutex = Mutex()
     private var bannersJob: Job? = null
-    private var shown: CatalogViewKey? = null
 
-    suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
-        if (shown?.sameViewer(currentKey()) == false) {
-            // Outro perfil: nada do anterior pode continuar na tela.
-            bannersJob?.cancel()
-            shown = null
-            _state.value = HomeUiState(loading = true)
-        }
-        withContext(Dispatchers.Default) { refreshLocalUserLists() }
-        if (forceRefresh || shown != currentKey()) {
-            _state.update { it.copy(loading = forceRefresh || it.isEmpty, error = null) }
-            show(forceRefresh)
-        }
+    override fun reset() {
+        bannersJob?.cancel()
+        _state.value = HomeUiState(loading = true)
     }
 
-    /** Enquanto a tela estiver aberta, troca as prateleiras sem aviso quando o catálogo salvo mudar. */
-    suspend fun keepUpdated(): Nothing = session.catalogVersions.collect {
-        loadMutex.withLock { if (shown != null && shown != currentKey()) show(forceRefresh = false) }
+    override fun onLoading(forceRefresh: Boolean) {
+        refreshLocalUserLists()
+        _state.update { it.copy(loading = forceRefresh || it.isEmpty, error = null) }
     }
 
-    private fun currentKey() = session.viewKey(MediaKind.LIVE, MediaKind.VOD, MediaKind.SERIES)
+    override fun onUnchanged() = refreshLocalUserLists()
 
     /** Lê só as poucas categorias que a tela mostra, nunca o catálogo inteiro. */
-    private suspend fun show(forceRefresh: Boolean) = withContext(Dispatchers.Default) {
-        coroutineScope {
-            val results = MediaKind.entries.map { kind -> async { kind to session.openCatalog(kind, forceRefresh) } }.awaitAll().toMap()
-            val key = currentKey()
-            fun categories(kind: MediaKind): List<Category> =
-                (results.getValue(kind) as? AppResult.Ok)?.value.orEmpty().filterNot { it.adult }
+    override suspend fun show(forceRefresh: Boolean, opening: Boolean): CatalogViewKey? = coroutineScope {
+        val results = MediaKind.entries.map { kind -> async { kind to session.openCatalog(kind, forceRefresh) } }.awaitAll().toMap()
+        val key = currentKey()
+        fun categories(kind: MediaKind): List<Category> =
+            (results.getValue(kind) as? AppResult.Ok)?.value.orEmpty().filterNot { it.adult }
 
-            val live = categories(MediaKind.LIVE)
-            val gameCategories = live.filter { isGamesOfDayCategory(it.title) }
-                .ifEmpty { live.filter { isGamesCategory(it.title) } }
-                .take(MAX_GAME_CATEGORIES)
-            val games = async { loadGames(gameCategories) }
-            val shelves = listOf(
-                categories(MediaKind.VOD).take(MOVIE_SHELVES),
-                categories(MediaKind.SERIES).take(SERIES_SHELVES),
-                live.filterNot { it in gameCategories }.take(LIVE_SHELVES),
-            ).flatten().map { category -> async { loadShelf(category) } }.awaitAll().filterNotNull()
+        val live = categories(MediaKind.LIVE)
+        val gameCategories = live.filter { isGamesOfDayCategory(it.title) }
+            .ifEmpty { live.filter { isGamesCategory(it.title) } }
+            .take(MAX_GAME_CATEGORIES)
+        val games = async { loadGames(gameCategories) }
+        val shelves = listOf(
+            categories(MediaKind.VOD).take(MOVIE_SHELVES),
+            categories(MediaKind.SERIES).take(SERIES_SHELVES),
+            live.filterNot { it in gameCategories }.take(LIVE_SHELVES),
+        ).flatten().map { category -> async { loadShelf(category) } }.awaitAll().filterNotNull()
 
-            val banners = shelves.filter { it.kind != MediaKind.LIVE }
-                .mapNotNull { shelf -> shelf.items.firstOrNull { it.iconUrl.isNotBlank() }?.let { HomeBanner(it, shelf.title) } }
-                .distinctBy { it.item.key }
-                .take(MAX_BANNERS)
-            val error = results.values.filterIsInstance<AppResult.Err>().firstOrNull()?.error?.message
-            val gameItems = games.await()
+        val banners = shelves.filter { it.kind != MediaKind.LIVE }
+            .mapNotNull { shelf -> shelf.items.firstOrNull { it.iconUrl.isNotBlank() }?.let { HomeBanner(it, shelf.title) } }
+            .distinctBy { it.item.key }
+            .take(MAX_BANNERS)
+        val error = results.values.filterIsInstance<AppResult.Err>().firstOrNull()?.error?.message
+        val gameItems = games.await()
 
-            shown = key
-            _state.update { old ->
-                val known = old.banners.associateBy { it.item.key }
-                old.copy(
-                    loading = false,
-                    error = if (shelves.isEmpty()) error else null,
-                    banners = banners.map { b -> known[b.item.key]?.let { b.copy(backdropUrl = it.backdropUrl, plot = it.plot) } ?: b },
-                    gamesOfDay = gameItems,
-                    shelves = shelves,
-                )
-            }
-            loadBannerDetails()
+        _state.update { old ->
+            val known = old.banners.associateBy { it.item.key }
+            old.copy(
+                loading = false,
+                error = if (shelves.isEmpty()) error else null,
+                banners = banners.map { b -> known[b.item.key]?.let { b.copy(backdropUrl = it.backdropUrl, plot = it.plot) } ?: b },
+                gamesOfDay = gameItems,
+                shelves = shelves,
+            )
         }
+        loadBannerDetails()
+        key
     }
 
     private suspend fun loadShelf(category: Category): HomeShelf? {
@@ -156,7 +137,7 @@ class HomeViewModel(
     }
 
     private suspend fun loadGames(categories: List<Category>): List<GameOfDayItem> {
-        val now = Calendar.getInstance()
+        val now = Calendar.getInstance().apply { timeInMillis = session.clock.nowEpochMillis() }
         return categories.flatMap { session.categoryItems(MediaKind.LIVE, it.id) }
             .filterIsInstance<LiveChannel>()
             .distinctBy { it.key }
@@ -207,19 +188,12 @@ class HomeViewModel(
     /** `null` se o título saiu do catálogo. */
     fun resumeTarget(progress: PlaybackProgress): ResumeTarget? =
         when (val item = resolveMediaItem(progress.kind, progress.itemId)) {
-            is Movie -> ResumeTarget.OfMovie(item, progress.positionMs)
+            is Movie -> ResumeTarget.OfMovie(item, progress.resumeMs)
             is Series -> progress.episode?.let { ref ->
                 ResumeTarget.OfEpisode(
                     series = item,
-                    episode = Episode(
-                        key = "episode:${ref.id}",
-                        id = ref.id,
-                        season = ref.season,
-                        number = ref.number,
-                        title = ref.title,
-                        extension = ref.extension,
-                    ),
-                    positionMs = progress.positionMs,
+                    episode = ref.toEpisode(),
+                    positionMs = progress.resumeMs,
                 )
             }
             is LiveChannel, null -> null

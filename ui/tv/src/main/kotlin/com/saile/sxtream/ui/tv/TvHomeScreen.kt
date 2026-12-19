@@ -168,7 +168,6 @@ fun TvHomeScreen(
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
                         items(state.continueWatching, key = { "cw_${it.itemKey}" }) { prog ->
-                            val frac = if (prog.durationMs > 0L) (prog.positionMs.toFloat() / prog.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
                             TvCardSurface(onClick = {
                                 val resolved = vm.resolveMediaItem(prog.kind, prog.itemId)
                                 when (resolved) {
@@ -202,7 +201,7 @@ fun TvHomeScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     LinearProgressIndicator(
-                                        progress = { frac },
+                                        progress = { prog.fraction },
                                         modifier = Modifier.fillMaxWidth().height(4.dp),
                                         color = SlatePalette.Slate50,
                                         trackColor = SlatePalette.Slate700,

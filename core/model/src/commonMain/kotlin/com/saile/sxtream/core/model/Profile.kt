@@ -65,7 +65,15 @@ data class PlaybackProgress(
     val durationMs: Long,
     val completed: Boolean,
     val updatedAtMillis: Long,
-)
+) {
+    /** Parte já assistida, de 0 a 1. */
+    val fraction: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+    /** De onde retomar; o que já terminou recomeça do início. */
+    val resumeMs: Long
+        get() = if (completed) 0L else positionMs
+}
 
 @Serializable
 enum class LiveFormat { TS, M3U8 }

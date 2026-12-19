@@ -190,7 +190,7 @@ private fun seriesInfoJson(quirky: Boolean): String =
     if (quirky) {
         """{"seasons":[],"info":[],"episodes":[{"id":"30101","episode_num":"1","season":1,"title":"Piloto","container_extension":"mp4"}]}"""
     } else {
-        """{"seasons":[{"season_number":1,"name":"Temporada 1"}],"info":{"name":"Horizonte Sombrio","plot":"Mistério em cidade costeira.","rating":"8.7"},"episodes":{"1":[{"id":"30101","episode_num":1,"season":1,"title":"Episódio 1 — Chegada","container_extension":"mp4","info":{"duration_secs":2700,"plot":"Início da investigação."}},{"id":"30102","episode_num":2,"season":1,"title":"Episódio 2 — Segredos","container_extension":"mp4","info":{"duration_secs":2800,"plot":"Novas pistas surgem."}}]}}"""
+        """{"seasons":[{"season_number":1,"name":"Temporada 1"}],"info":{"name":"Horizonte Sombrio","plot":"Mistério em cidade costeira.","rating":"8.7"},"episodes":{"1":[{"id":"30101","episode_num":1,"season":1,"title":"Episódio 1 — Chegada","container_extension":"mp4","info":{"duration_secs":2700,"plot":"Início da investigação."}},{"id":"30102","episode_num":2,"season":1,"title":"Episódio 2 — Segredos","container_extension":"mp4","info":{"duration_secs":2800,"plot":"Novas pistas surgem."}}],"2":[{"id":"30201","episode_num":1,"season":2,"title":"Episódio 1 — Retorno","container_extension":"mp4","info":{"duration_secs":2700}}]}}"""
     }
 
 private fun shortEpgJson(nowSec: Long): String {

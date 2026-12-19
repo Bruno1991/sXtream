@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -30,6 +32,13 @@ class SearchViewModel(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var searchJob: Job? = null
+
+    init {
+        // Outro perfil, conta ou bloqueio: os resultados anteriores não podem continuar na tela.
+        scope.launch {
+            combine(session.activeProfile, session.account, session.parental, ::Triple).drop(1).collect { clear() }
+        }
+    }
 
     /** O texto aparece na hora; a busca roda fora da thread da interface e cancela a anterior. */
     fun onQueryChange(query: String) {

@@ -6,7 +6,12 @@ import kotlinx.serialization.Serializable
 enum class MediaKind { LIVE, VOD, SERIES }
 
 @Serializable
-enum class Quality { UHD_4K, FHD, HD, SD, NONE }
+enum class Quality(val label: String) { UHD_4K("4K"), FHD("FHD"), HD("HD"), SD("SD"), NONE("") }
+
+/** Chave de um item do catálogo; os ids do painel se repetem entre ao vivo, filmes e séries. */
+fun mediaKey(kind: MediaKind, id: String): String = "${kind.name.lowercase()}:$id"
+
+fun episodeKey(id: String): String = "episode:$id"
 
 @Serializable
 data class Category(
@@ -122,8 +127,11 @@ data class Episode(
     val extension: String = "mp4",
     val rating: Double = 0.0,
     val directSource: String? = null,
-)
+) {
+    fun toRef() = EpisodeRef(id, extension, season, number, title)
+}
 
+/** O mínimo para retomar um episódio sem consultar a ficha da série. */
 @Serializable
 data class EpisodeRef(
     val id: String,
@@ -131,7 +139,9 @@ data class EpisodeRef(
     val season: Int,
     val number: Int,
     val title: String,
-)
+) {
+    fun toEpisode() = Episode(episodeKey(id), id, season, number, title, extension = extension)
+}
 
 @Serializable
 data class Season(
@@ -152,7 +162,17 @@ data class SeriesDetails(
     val backdropUrl: String = "",
     val trailer: String = "",
     val seasons: List<Season> = emptyList(),
-)
+) {
+    val orderedEpisodes: List<Episode>
+        get() = seasons.sortedBy { it.number }.flatMap { it.episodes }
+
+    /** `null` se [episodeId] é o último ou não está mais na série. */
+    fun episodeAfter(episodeId: String): Episode? {
+        val ordered = orderedEpisodes
+        val index = ordered.indexOfFirst { it.id == episodeId }
+        return if (index >= 0) ordered.getOrNull(index + 1) else null
+    }
+}
 
 @Serializable
 enum class GameState { UPCOMING, LIVE, ENDED }

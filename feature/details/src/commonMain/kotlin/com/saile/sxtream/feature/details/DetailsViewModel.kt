@@ -7,7 +7,6 @@ import com.saile.sxtream.core.model.MovieDetails
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Series
 import com.saile.sxtream.core.model.SeriesDetails
-import com.saile.sxtream.core.player.PlayRequest
 import com.saile.sxtream.feature.onboarding.SXtreamSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,8 +43,7 @@ class DetailsViewModel(
     suspend fun openMovie(movie: Movie) {
         val profileId = session.activeProfile.value.id
         val isFav = session.userData.isFavorite(profileId, movie.key)
-        val prog = session.userData.getProgressItem(profileId, movie.key)
-        val resume = if (prog != null && !prog.completed) prog.positionMs else 0L
+        val resume = session.userData.getProgressItem(profileId, movie.key)?.resumeMs ?: 0L
 
         _state.update {
             val base = if (it.movie?.key == movie.key) it else DetailsUiState(loading = true, movie = movie)
@@ -91,10 +89,8 @@ class DetailsViewModel(
 
     private fun findContinueEpisode(details: SeriesDetails, progress: Collection<PlaybackProgress>): Episode? {
         val last = progress.maxByOrNull { it.updatedAtMillis } ?: return null
-        val ordered = details.seasons.sortedBy { it.number }.flatMap { it.episodes }
-        val index = ordered.indexOfFirst { it.id == last.episode?.id }
-        if (index < 0) return null
-        return if (last.completed) ordered.getOrNull(index + 1) else ordered[index]
+        val lastId = last.episode?.id ?: return null
+        return if (last.completed) details.episodeAfter(lastId) else details.orderedEpisodes.firstOrNull { it.id == lastId }
     }
 
     fun selectSeason(season: Int) {
@@ -105,24 +101,5 @@ class DetailsViewModel(
         val item = _state.value.movie ?: _state.value.series ?: return
         val added = session.toggleFavorite(item)
         _state.update { it.copy(isFavorite = added) }
-    }
-
-    fun buildMoviePlayRequest(fromStart: Boolean = false): PlayRequest? {
-        val movie = _state.value.movie ?: return null
-        val resume = if (fromStart) 0L else _state.value.resumeMs
-        return session.buildMoviePlayRequest(movie, resumeMs = resume)
-    }
-
-    fun buildEpisodePlayRequest(episode: Episode, fromStart: Boolean = false): PlayRequest? {
-        val series = _state.value.series ?: return null
-        val prog = _state.value.episodeProgress[episode.id]
-        val resume = if (fromStart || prog == null || prog.completed) 0L else prog.positionMs
-        return session.buildEpisodePlayRequest(series, episode, resumeMs = resume)
-    }
-
-    fun findNextEpisode(current: Episode): Episode? {
-        val ordered = _state.value.seriesDetails?.seasons?.sortedBy { it.number }?.flatMap { it.episodes } ?: return null
-        val idx = ordered.indexOfFirst { it.id == current.id }
-        return if (idx >= 0 && idx + 1 < ordered.size) ordered[idx + 1] else null
     }
 }

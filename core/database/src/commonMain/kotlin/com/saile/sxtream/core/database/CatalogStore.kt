@@ -1,7 +1,5 @@
 package com.saile.sxtream.core.database
 
-import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import com.saile.sxtream.core.model.Category
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
@@ -9,10 +7,7 @@ import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
 import com.saile.sxtream.core.model.Quality
 import com.saile.sxtream.core.model.Series
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import com.saile.sxtream.core.model.mediaKey
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -36,10 +31,7 @@ data class CatalogDiff(val added: Int, val updated: Int, val removed: Int, val c
 }
 
 /** Operações transacionais em lote e busca FTS sem acento sobre o banco local SQLDelight. */
-class CatalogStore(
-    private val db: SXtreamDatabase,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
-) {
+class CatalogStore(db: SXtreamDatabase) {
     private val q = db.sXtreamQueries
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -69,20 +61,6 @@ class CatalogStore(
                 parentId = r.parent_id,
                 adult = r.adult != 0L,
             )
-        }
-
-    fun observeCategories(kind: MediaKind): Flow<List<Category>> =
-        q.selectCategoriesByKind(kind.name).asFlow().mapToList(io).map { rows ->
-            rows.map { r ->
-                Category(
-                    id = r.id,
-                    kind = kind,
-                    rawName = r.raw_name,
-                    title = r.title,
-                    parentId = r.parent_id,
-                    adult = r.adult != 0L,
-                )
-            }
         }
 
     /** Grava as categorias só se algo mudou. Devolve se houve mudança. */
@@ -205,9 +183,16 @@ class CatalogStore(
     fun getMediaItems(kind: MediaKind, limit: Long = Long.MAX_VALUE, offset: Long = 0L): List<MediaItem> =
         q.selectMediaByKind(kind.name, limit, offset).executeAsList().map(::toMediaItem)
 
-    /** A chave do item é sempre `tipo:id` (ver `XtreamParser`), então a leitura usa a chave primária. */
     fun getMediaItem(kind: MediaKind, id: String): MediaItem? =
-        q.selectMediaByKey("${kind.name.lowercase()}:$id").executeAsOneOrNull()?.let(::toMediaItem)
+        q.selectMediaByKey(mediaKey(kind, id)).executeAsOneOrNull()?.let(::toMediaItem)
+
+    /** Itens na ordem de [keys]; os que saíram do catálogo ficam de fora. */
+    fun getMediaByKeys(keys: List<String>): List<MediaItem> {
+        val found = keys.chunked(WRITE_BATCH)
+            .flatMap { q.selectMediaByKeys(it).executeAsList() }
+            .associate { it.item_key to toMediaItem(it) }
+        return keys.mapNotNull(found::get)
+    }
 
     fun hasMedia(kind: MediaKind): Boolean = q.hasMediaOfKind(kind.name).executeAsOne()
 
@@ -235,9 +220,6 @@ class CatalogStore(
             q.searchMediaFts(ftsQuery, kind.name, limitPerKind).executeAsList().map(::toMediaItem)
         }
     }
-
-    fun searchTitles(normalizedQuery: String, limit: Long = 100L): List<String> =
-        searchItems(normalizedQuery, limit).map { it.title }
 
     fun clearAll() {
         q.transaction {

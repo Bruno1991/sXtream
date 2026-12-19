@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -58,8 +56,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
-private val ScreenPadding = 16.dp
-private val RowSpacing = Arrangement.spacedBy(10.dp)
 private const val BANNER_INTERVAL_MS = 5_000L
 
 @Composable
@@ -92,7 +88,7 @@ fun AdaptiveHomeScreen(
         } else if (state.loading) {
             item(key = "banners_loading") {
                 AdaptiveSkeleton(
-                    Modifier.padding(horizontal = ScreenPadding).skeletonPulse().heightIn(max = 340.dp).fillMaxWidth().aspectRatio(16f / 10f),
+                    Modifier.padding(horizontal = ShelfPadding).skeletonPulse().heightIn(max = 340.dp).fillMaxWidth().aspectRatio(16f / 10f),
                     cornerRadius = 18.dp,
                 )
             }
@@ -100,7 +96,7 @@ fun AdaptiveHomeScreen(
 
         if (state.gamesOfDay.isNotEmpty()) {
             item(key = "games", contentType = "games") {
-                HomeRow("Jogos do dia") {
+                AdaptiveShelf("Jogos do dia") {
                     items(state.gamesOfDay, key = { it.channel.key }) { game -> HomeGameCard(game) { onOpen(game.channel) } }
                 }
             }
@@ -108,7 +104,7 @@ fun AdaptiveHomeScreen(
 
         if (state.continueWatching.isNotEmpty()) {
             item(key = "continue", contentType = "continue") {
-                HomeRow("Continuar assistindo") {
+                AdaptiveShelf("Continuar assistindo") {
                     items(state.continueWatching, key = { it.itemKey }) { progress ->
                         HomeContinueCard(progress) { onResume(progress) }
                     }
@@ -128,9 +124,9 @@ fun AdaptiveHomeScreen(
 
         if (state.loading && state.shelves.isEmpty()) {
             items(3, key = { "shelf_loading_$it" }) {
-                Column(Modifier.padding(horizontal = ScreenPadding).skeletonPulse(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(horizontal = ShelfPadding).skeletonPulse(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AdaptiveSkeleton(Modifier.size(width = 150.dp, height = 18.dp), cornerRadius = 6.dp)
-                    Row(horizontalArrangement = RowSpacing) {
+                    Row(horizontalArrangement = ShelfSpacing) {
                         repeat(3) { AdaptiveSkeleton(Modifier.weight(1f).aspectRatio(2f / 3f)) }
                     }
                 }
@@ -140,26 +136,10 @@ fun AdaptiveHomeScreen(
 }
 
 @Composable
-private fun HomeRow(
-    title: String,
-    onSeeAll: (() -> Unit)? = null,
-    content: LazyListScope.() -> Unit,
-) {
-    Column {
-        AdaptiveSectionHeader(title, Modifier.padding(horizontal = ScreenPadding), onSeeAll)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = ScreenPadding),
-            horizontalArrangement = RowSpacing,
-            content = content,
-        )
-    }
-}
-
-@Composable
 private fun HomeShelfRow(shelf: HomeShelf, onOpen: (MediaItem) -> Unit, onSeeAll: (MediaKind, String) -> Unit) {
-    HomeRow(shelf.title, onSeeAll = { onSeeAll(shelf.kind, shelf.categoryId) }) {
+    AdaptiveShelf(shelf.title, onSeeAll = { onSeeAll(shelf.kind, shelf.categoryId) }) {
         items(shelf.items, key = { it.key }) { item ->
-            AdaptiveMediaCard(item.title, item.iconUrl, item.kind, onClick = { onOpen(item) }, modifier = Modifier.width(112.dp))
+            AdaptiveMediaCard(item.title, item.iconUrl, item.kind, onClick = { onOpen(item) }, modifier = Modifier.width(ShelfCardWidth))
         }
     }
 }
@@ -171,14 +151,14 @@ private fun HomeFavorites(
     onOpen: (Favorite) -> Unit,
 ) {
     // "Minha lista" é separada por tipo; abre a do favorito mais recente.
-    HomeRow("Minha lista", onSeeAll = { onSeeAll(favorites.first().kind, MY_LIST_CATEGORY) }) {
+    AdaptiveShelf("Minha lista", onSeeAll = { onSeeAll(favorites.first().kind, MY_LIST_CATEGORY) }) {
         items(favorites, key = { it.itemKey }) { favorite ->
             AdaptiveMediaCard(
                 favorite.title,
                 favorite.iconUrl,
                 favorite.kind,
                 onClick = { onOpen(favorite) },
-                modifier = Modifier.width(112.dp),
+                modifier = Modifier.width(ShelfCardWidth),
             )
         }
     }
@@ -199,7 +179,7 @@ private fun HomeBanners(banners: List<HomeBanner>, onOpen: (MediaItem) -> Unit) 
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HorizontalPager(
             state = pager,
-            contentPadding = PaddingValues(horizontal = ScreenPadding),
+            contentPadding = PaddingValues(horizontal = ShelfPadding),
             pageSpacing = 10.dp,
             key = { banners.getOrNull(it)?.item?.key ?: it },
         ) { page ->
@@ -344,7 +324,6 @@ private fun HomeTeam(name: String, modifier: Modifier) {
 
 @Composable
 private fun HomeContinueCard(progress: PlaybackProgress, onClick: () -> Unit) {
-    val fraction = if (progress.durationMs > 0L) (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f) else 0f
     val minutesLeft = ((progress.durationMs - progress.positionMs) / 60_000L).coerceAtLeast(0L)
     val detail = listOfNotNull(
         progress.episode?.let { "T${it.season} E${it.number}" },
@@ -364,7 +343,7 @@ private fun HomeContinueCard(progress: PlaybackProgress, onClick: () -> Unit) {
                     .padding(9.dp)
                     .size(22.dp),
             )
-            AdaptiveProgressBar(fraction, Modifier.align(Alignment.BottomCenter))
+            AdaptiveProgressBar(progress.fraction, Modifier.align(Alignment.BottomCenter))
         }
         Text(
             text = progress.title,

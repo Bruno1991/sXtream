@@ -86,7 +86,7 @@ fun TvApp(
                         deps.player.playMovie(movie, resumeMs)
                         route = TvRoute.Player(returnRoute = current)
                     },
-                    onPlayEpisode = { _, _, _, _ -> },
+                    onPlayEpisode = { _, _, _ -> },
                     onBack = { route = TvRoute.Main(current.returnSection) },
                 )
             }
@@ -96,9 +96,9 @@ fun TvApp(
                 TvDetailsScreen(
                     vm = deps.details,
                     onPlayMovie = { _, _ -> },
-                    onPlayEpisode = { series, ep, nextEp, resumeMs ->
-                        deps.player.playEpisode(series, ep, nextEp, resumeMs)
+                    onPlayEpisode = { series, ep, resumeMs ->
                         route = TvRoute.Player(returnRoute = current)
+                        scope.launch { deps.player.playEpisode(series, ep, resumeMs) }
                     },
                     onBack = { route = TvRoute.Main(current.returnSection) },
                 )

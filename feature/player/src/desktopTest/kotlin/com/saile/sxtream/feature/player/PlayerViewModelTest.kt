@@ -1,11 +1,17 @@
 package com.saile.sxtream.feature.player
 
 import com.saile.sxtream.core.common.AppClock
+import com.saile.sxtream.core.common.AppResult
 import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.LiveChannel
+import com.saile.sxtream.core.model.Profile
+import com.saile.sxtream.core.model.Series
+import com.saile.sxtream.core.model.SeriesDetails
+import com.saile.sxtream.core.model.episodeKey
 import com.saile.sxtream.core.player.AspectMode
 import com.saile.sxtream.core.player.PlayRequest
 import com.saile.sxtream.core.player.PlayerController
@@ -14,6 +20,10 @@ import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.core.security.InMemorySecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import com.saile.sxtream.mock.MockXtreamConfig
+import com.saile.sxtream.mock.mockXtreamModule
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +36,8 @@ import kotlinx.coroutines.withTimeout
 import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerViewModelTest {
@@ -110,6 +122,37 @@ class PlayerViewModelTest {
             assertEquals(1, controller.playedRequests.size)
             assertTrue(opening.isActive, "a programação ainda deveria estar carregando")
             opening.cancel()
+        }
+    }
+
+    @Test
+    fun `próximo episódio aparece em sequência e atravessa a temporada`() = runBlocking {
+        val port = ServerSocket(0).use { it.localPort }
+        val server = embeddedServer(CIO, host = "127.0.0.1", port = port) {
+            mockXtreamModule(MockXtreamConfig(host = "127.0.0.1", port = port))
+        }.start(wait = false)
+        try {
+            val db = createDatabase(DatabaseDriverFactory().createDriver())
+            val session = SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient())
+            assertIs<AppResult.Ok<*>>(session.saveAccount(Account("http://127.0.0.1:$port", "teste", "teste123")))
+            val series = Series("series:301", "301", "Horizonte", "Horizonte", listOf("20"), "", false, 0L, 1, "horizonte")
+            val controller = FakePlayerController()
+            val vm = PlayerViewModel(session, controller)
+
+            vm.playEpisode(series, assertIs<AppResult.Ok<SeriesDetails>>(session.seriesInfo("301")).value.orderedEpisodes.first())
+            assertEquals("30102", vm.ui.value.nextEpisode?.id)
+
+            controller.seekTo(60_000L)
+            vm.playNextEpisode()
+            assertEquals("30102", vm.ui.value.episode?.id)
+            assertEquals("30201", vm.ui.value.nextEpisode?.id)
+            assertEquals(60_000L, session.userData.getProgressItem(Profile.MAIN_ID, episodeKey("30101"))?.resumeMs)
+
+            vm.playNextEpisode()
+            assertEquals("30201", vm.ui.value.episode?.id)
+            assertNull(vm.ui.value.nextEpisode)
+        } finally {
+            server.stop(100, 500)
         }
     }
 }

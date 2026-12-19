@@ -3,7 +3,6 @@ package com.saile.sxtream.core.database
 import com.saile.sxtream.core.model.Category
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,7 +18,7 @@ class CatalogStoreTest {
             MediaKind.VOD,
             listOf(Category(id = "10", kind = MediaKind.VOD, rawName = "Lançamentos", title = "Lançamentos")),
         )
-        assertEquals(1, store.observeCategories(MediaKind.VOD).first().size)
+        assertEquals(1, store.getCategories(MediaKind.VOD).size)
 
         store.syncMediaItems(
             MediaKind.VOD,
@@ -56,3 +55,5 @@ class CatalogStoreTest {
         driver.close()
     }
 }
+
+internal fun CatalogStore.searchTitles(normalizedQuery: String): List<String> = searchItems(normalizedQuery).map { it.title }

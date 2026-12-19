@@ -140,6 +140,9 @@ SELECT * FROM media_item_entity WHERE kind = ? ORDER BY num ASC, rowid ASC LIMIT
 selectMediaByKey:
 SELECT * FROM media_item_entity WHERE item_key = ?;
 
+selectMediaByKeys:
+SELECT * FROM media_item_entity WHERE item_key IN ?;
+
 hasMediaOfKind:
 SELECT EXISTS(SELECT 1 FROM media_item_entity WHERE kind = ?);
 
@@ -154,9 +157,11 @@ SELECT * FROM media_item_entity
 WHERE kind = :kind AND (',' || category_ids || ',') LIKE ('%,' || :categoryId || ',%')
 ORDER BY added_millis DESC, num ASC LIMIT :limit;
 
+-- CROSS JOIN fixa a ordem: primeiro o índice de texto, depois o item. Com INNER JOIN o SQLite percorria todos os
+-- itens do tipo e repetia o MATCH em cada um (segundos por busca em catálogo grande).
 searchMediaFts:
-SELECT m.* FROM media_item_entity m
-INNER JOIN media_fts f ON m.item_key = f.item_key
+SELECT m.* FROM media_fts f
+CROSS JOIN media_item_entity m ON m.item_key = f.item_key
 WHERE f.search_text MATCH ? AND m.kind = ?
 LIMIT ?;
 

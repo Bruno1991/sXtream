@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,10 +96,7 @@ fun AdaptiveApp(
     fun resume(progress: PlaybackProgress) {
         when (val target = deps.home.resumeTarget(progress)) {
             is ResumeTarget.OfMovie -> play { deps.player.playMovie(target.movie, target.positionMs) }
-            is ResumeTarget.OfEpisode -> play {
-                deps.player.playEpisode(target.series, target.episode, null, target.positionMs)
-                deps.player.resolveNextEpisode()
-            }
+            is ResumeTarget.OfEpisode -> play { deps.player.playEpisode(target.series, target.episode, target.positionMs) }
             null -> Unit
         }
     }
@@ -141,8 +137,8 @@ fun AdaptiveApp(
                                 vm = deps.details,
                                 item = item,
                                 onPlayMovie = { movie, resumeMs -> play { deps.player.playMovie(movie, resumeMs) } },
-                                onPlayEpisode = { series, episode, next, resumeMs ->
-                                    play { deps.player.playEpisode(series, episode, next, resumeMs) }
+                                onPlayEpisode = { series, episode, resumeMs ->
+                                    play { deps.player.playEpisode(series, episode, resumeMs) }
                                 },
                                 onBack = {
                                     savedScreens.removeState(item.key)
@@ -209,9 +205,6 @@ fun AdaptiveApp(
             }
         }
     }
-
-    // Vencimento, conexões e formatos aceitos: uma consulta pequena ao abrir o app.
-    LaunchedEffect(Unit) { deps.settings.refreshAccountInfo() }
 }
 
 @Composable

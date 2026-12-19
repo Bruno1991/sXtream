@@ -109,7 +109,7 @@ fun AdaptiveDetailsScreen(
     vm: DetailsViewModel,
     item: MediaItem,
     onPlayMovie: (Movie, Long) -> Unit,
-    onPlayEpisode: (Series, Episode, Episode?, Long) -> Unit,
+    onPlayEpisode: (Series, Episode, Long) -> Unit,
     onBack: () -> Unit,
 ) {
     val loaded by vm.state.collectAsState()
@@ -127,9 +127,7 @@ fun AdaptiveDetailsScreen(
     AdaptiveBackHandler(onBack = onBack)
 
     val playEpisode = { episode: Episode ->
-        val progress = state.episodeProgress[episode.id]
-        val resumeMs = if (progress != null && !progress.completed) progress.positionMs else 0L
-        onPlayEpisode(item as Series, episode, vm.findNextEpisode(episode), resumeMs)
+        onPlayEpisode(item as Series, episode, state.episodeProgress[episode.id]?.resumeMs ?: 0L)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -286,10 +284,7 @@ private fun DetailsText(sheet: Sheet, state: DetailsUiState) {
 
 @Composable
 private fun EpisodeRow(episode: Episode, fallbackIcon: String, progress: PlaybackProgress?, onClick: () -> Unit) {
-    val fraction = when {
-        progress == null || progress.durationMs <= 0L -> 0f
-        else -> (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
-    }
+    val fraction = progress?.fraction ?: 0f
     Row(
         modifier = Modifier
             .padding(horizontal = 12.dp)

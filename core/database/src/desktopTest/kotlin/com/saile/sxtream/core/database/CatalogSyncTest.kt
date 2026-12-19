@@ -8,6 +8,9 @@ import com.saile.sxtream.core.model.Series
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 class CatalogSyncTest {
     private val store = CatalogStore(createDatabase(DatabaseDriverFactory().createDriver()))
@@ -83,5 +86,17 @@ class CatalogSyncTest {
         val diff = store.syncMediaItems(MediaKind.VOD, listOf(movie(1)), shouldContinue = { false })
         assertFalse(diff.complete)
         assertEquals(emptyList(), titles())
+    }
+
+    @Test
+    fun `busca em catálogo grande não percorre todos os itens do tipo`() {
+        store.syncMediaItems(MediaKind.VOD, (1..20_000).map { movie(it) })
+        store.searchTitles("aquecimento")
+        val elapsed = measureTime {
+            assertEquals(listOf("Filme 19999"), store.searchTitles("filme 19999"))
+            assertEquals(emptyList(), store.searchTitles("inexistente"))
+        }
+        // O plano errado repete a busca por item e leva segundos; o certo, poucos milissegundos.
+        assertTrue(elapsed < 1.seconds, "busca levou $elapsed")
     }
 }

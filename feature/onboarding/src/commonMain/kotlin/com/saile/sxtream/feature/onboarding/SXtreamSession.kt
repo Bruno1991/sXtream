@@ -28,6 +28,7 @@ import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.model.Series
 import com.saile.sxtream.core.model.SeriesDetails
 import com.saile.sxtream.core.model.SortOrder
+import com.saile.sxtream.core.model.episodeKey
 import com.saile.sxtream.core.parental.ParentalConfig
 import com.saile.sxtream.core.parental.ParentalPolicy
 import com.saile.sxtream.core.player.PlayRequest
@@ -56,6 +57,7 @@ import kotlinx.serialization.json.Json
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** Catálogo de um tipo já filtrado para o perfil ativo, com a versão em que foi lido. */
 data class CatalogSnapshot(
@@ -115,6 +117,9 @@ class SXtreamSession(
     private val infos = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?) = size > MAX_INFOS
     }
+
+    /** Quando a consulta automática da conta foi tentada pela última vez neste processo. */
+    private val accountInfoAttempt = AtomicLong(NEVER)
 
     private val _catalogVersions = MutableStateFlow<Map<MediaKind, Long>>(emptyMap())
 
@@ -190,14 +195,24 @@ class SXtreamSession(
     suspend fun refreshAccountInfo(): AppResult<AccountInfo> {
         val acc = _account.value ?: return AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
         val res = client.login(acc)
-        if (res is AppResult.Ok) _accountInfo.value = res.value
+        if (res is AppResult.Ok && _account.value == acc) _accountInfo.value = res.value
         return res
+    }
+
+    /** Vencimento, conexões e formatos aceitos (o player depende deles): uma consulta pequena ao abrir o app. */
+    private fun loadAccountInfoOnce() {
+        if (_accountInfo.value != null || _account.value == null) return
+        val now = clock.monotonicMillis()
+        val last = accountInfoAttempt.get()
+        if (last != NEVER && now - last < RETRY_PAUSE_MS) return
+        if (accountInfoAttempt.compareAndSet(last, now)) background.launch { refreshAccountInfo() }
     }
 
     fun logout() {
         vault.remove(KEY_ACCOUNT)
         _account.value = null
         _accountInfo.value = null
+        accountInfoAttempt.set(NEVER)
         clearCatalog()
     }
 
@@ -313,6 +328,7 @@ class SXtreamSession(
      * Com catálogo salvo não espera a rede. Sem nada salvo, busca só as categorias e importa o resto por trás.
      */
     suspend fun openCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<List<Category>> = withContext(io) {
+        loadAccountInfoOnce()
         val hasItems = catalog.hasMedia(kind)
         if (forceRefresh) {
             val res = refreshCatalog(kind, skipIfRecent = false)
@@ -351,7 +367,7 @@ class SXtreamSession(
 
     private suspend fun categoryPreview(kind: MediaKind, categoryId: String): List<MediaItem> {
         val acc = _account.value ?: return emptyList()
-        val key = "${kind.name}:$categoryId"
+        val key = previewPrefix(kind) + categoryId
         previews[key]?.let { return it }
         val adultIds = catalog.getCategories(kind).filter { it.adult }.map { it.id }.toSet()
         val res = client.items(acc, kind, categoryId, adultIds)
@@ -361,6 +377,7 @@ class SXtreamSession(
 
     /** Catálogo inteiro de um tipo. Use só para listas pequenas (canais); filmes passam de 20 mil itens. */
     suspend fun loadCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<CatalogSnapshot> = withContext(io) {
+        loadAccountInfoOnce()
         val hasItems = catalog.hasMedia(kind)
         if (forceRefresh || !hasItems) {
             val res = refreshCatalog(kind, skipIfRecent = !forceRefresh)
@@ -474,7 +491,7 @@ class SXtreamSession(
             // Id de categoria com outro nome (painel renumerado): se as telas vissem categorias novas com itens
             // antigos, o perfil infantil mostraria títulos de outra categoria. Só nesse caso grava tudo de uma vez.
             val (catsChanged, diff) = if (renamed) catalog.atomically(write) else write()
-            if (diff.complete) previews.clear()
+            if (diff.complete) previews.keys.removeIf { it.startsWith(previewPrefix(kind)) }
             if (catsChanged || diff.hasChanges) {
                 _catalogVersions.update { it + (kind to (it[kind] ?: 0L) + 1L) }
             }
@@ -492,6 +509,8 @@ class SXtreamSession(
             }
         }
     }
+
+    private fun previewPrefix(kind: MediaKind) = "${kind.name}:"
 
     private fun cacheKey(kind: MediaKind) = "catalog:${kind.name}"
 
@@ -552,7 +571,7 @@ class SXtreamSession(
         userData.saveProgress(
             PlaybackProgress(
                 profileId = _activeProfile.value.id,
-                itemKey = episode?.let { "episode:${it.id}" } ?: item.key,
+                itemKey = episode?.let { episodeKey(it.id) } ?: item.key,
                 kind = item.kind,
                 itemId = item.id,
                 title = item.title,
@@ -566,17 +585,18 @@ class SXtreamSession(
         )
     }
 
-    suspend fun loadShortEpg(channel: LiveChannel): Pair<List<EpgEntry>, EpgNowNext> {
+    suspend fun loadShortEpg(channel: LiveChannel): Pair<List<EpgEntry>, EpgNowNext> = withContext(io) {
         val now = clock.nowEpochMillis()
         val cached = userData.getEpgForChannel(channel.id, now)
-        if (cached.isNotEmpty()) return cached to epgNowNext(cached, now)
-        val acc = _account.value ?: return emptyList<EpgEntry>() to EpgNowNext()
+        if (cached.isNotEmpty()) return@withContext cached to epgNowNext(cached, now)
+        val acc = _account.value ?: return@withContext emptyList<EpgEntry>() to EpgNowNext()
         val res = client.shortEpg(acc, channel.id, limit = 4)
         if (res is AppResult.Ok && res.value.isNotEmpty()) {
             userData.saveEpgEntries(res.value, nowMillis = clock.nowEpochMillis())
-            return res.value to epgNowNext(res.value, now)
+            res.value to epgNowNext(res.value, now)
+        } else {
+            emptyList<EpgEntry>() to EpgNowNext()
         }
-        return emptyList<EpgEntry>() to EpgNowNext()
     }
 
     // ---------- Montagem de PlayRequest (com fallback seguro) ----------
@@ -605,7 +625,7 @@ class SXtreamSession(
             url = primaryUrl,
             fallbackUrl = fallbackUrl?.takeIf { it != primaryUrl },
             title = if (channel.num > 0) "${channel.num} · ${channel.title}" else channel.title,
-            subtitle = channel.quality.name.takeIf { it != "NONE" }.orEmpty(),
+            subtitle = channel.quality.label,
             resumeMs = 0L,
             userAgent = acc.effectiveUserAgent,
             live = true,
@@ -653,5 +673,6 @@ class SXtreamSession(
         private const val MAX_INFOS = 40
         private const val CATALOG_CHECK_MS = 6L * 3_600_000L
         private const val RETRY_PAUSE_MS = 30_000L
+        private const val NEVER = Long.MIN_VALUE
     }
 }

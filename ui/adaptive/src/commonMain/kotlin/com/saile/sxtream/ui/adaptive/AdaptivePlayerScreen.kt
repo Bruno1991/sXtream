@@ -260,11 +260,9 @@ fun AdaptivePlayerScreen(
                     OutlinedButton(onClick = vm::cycleAspectMode) {
                         Text("Tela: ${adaptiveAspectLabel(pState.aspectMode)}", color = SlatePalette.Slate50)
                     }
-                    if (ui.nextEpisode != null && ui.series != null) {
-                        val nextEp = ui.nextEpisode!!
-                        val series = ui.series!!
-                        Button(onClick = { vm.playEpisode(series, nextEp, null, 0L) }) {
-                            Text("Próximo: T${nextEp.season}E${nextEp.number}")
+                    ui.nextEpisode?.let { next ->
+                        Button(onClick = { scope.launch { vm.playNextEpisode() } }) {
+                            Text("Próximo: T${next.season}E${next.number}")
                         }
                     }
                 }

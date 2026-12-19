@@ -13,6 +13,8 @@ import com.saile.sxtream.core.model.MovieDetails
 import com.saile.sxtream.core.model.Season
 import com.saile.sxtream.core.model.Series
 import com.saile.sxtream.core.model.SeriesDetails
+import com.saile.sxtream.core.model.episodeKey
+import com.saile.sxtream.core.model.mediaKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -110,7 +112,7 @@ object XtreamParser {
             val title = cleanChannelTitle(rawName)
             val direct = str(obj["direct_source"]).takeIf(::isHttpUrl)
             out += LiveChannel(
-                key = "live:$id",
+                key = mediaKey(MediaKind.LIVE, id),
                 id = id,
                 rawName = rawName,
                 title = title,
@@ -141,7 +143,7 @@ object XtreamParser {
             val title = cleanMediaTitle(rawName)
             val ext = str(obj["container_extension"]).lowercase().ifEmpty { "mp4" }
             out += Movie(
-                key = "vod:$id",
+                key = mediaKey(MediaKind.VOD, id),
                 id = id,
                 rawName = rawName,
                 title = title,
@@ -193,7 +195,7 @@ object XtreamParser {
             val cats = categoryIds(obj)
             val title = cleanMediaTitle(rawName)
             out += Series(
-                key = "series:$id",
+                key = mediaKey(MediaKind.SERIES, id),
                 id = id,
                 rawName = rawName,
                 title = title,
@@ -242,7 +244,7 @@ object XtreamParser {
             val title = cleanMediaTitle(str(ep["title"])).ifEmpty { "Episódio $epNum" }
             val ext = str(ep["container_extension"]).lowercase().ifEmpty { "mp4" }
             episodesBySeason.getOrPut(seasonNum) { ArrayList() } += Episode(
-                key = "episode:$epId",
+                key = episodeKey(epId),
                 id = epId,
                 season = seasonNum,
                 number = epNum,

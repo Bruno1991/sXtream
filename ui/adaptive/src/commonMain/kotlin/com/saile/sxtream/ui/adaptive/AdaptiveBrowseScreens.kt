@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.Category
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
-import com.saile.sxtream.core.model.Quality
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.feature.live.LiveUiState
@@ -184,7 +184,7 @@ private fun LiveRow(
         locked -> "Bloqueado pelo controle parental"
         else -> listOfNotNull(
             if (channel.num > 0) "Canal ${channel.num}" else null,
-            if (channel.quality != Quality.NONE) channel.quality.name.substringAfter('_') else null,
+            channel.quality.label.ifEmpty { null },
         ).joinToString(" · ")
     }
     Row(
@@ -322,10 +322,11 @@ private fun CategoryLayout(
     onSelect: (String?) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val entries: List<Pair<String?, String>> =
+    val entries: List<Pair<String?, String>> = remember(categories) {
         listOf(MY_LIST_CATEGORY to "★ Minha lista", null to "Todos") + categories.map { it.id to it.title }
+    }
     val listState = rememberLazyListState()
-    val selectedIndex = entries.indexOfFirst { it.first == selectedId }
+    val selectedIndex = remember(entries, selectedId) { entries.indexOfFirst { it.first == selectedId } }
     // Ao abrir (ou vir de "Ver tudo"), a categoria atual aparece na fita.
     LaunchedEffect(selectedIndex, entries.size) {
         val visible = listState.layoutInfo.visibleItemsInfo

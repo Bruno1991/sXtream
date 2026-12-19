@@ -9,20 +9,16 @@ import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.core.xtream.searchKey
 import com.saile.sxtream.feature.onboarding.CatalogViewKey
+import com.saile.sxtream.feature.onboarding.CatalogViewModel
 import com.saile.sxtream.feature.onboarding.MY_LIST_CATEGORY
 import com.saile.sxtream.feature.onboarding.SXtreamSession
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 data class LiveUiState(
     val loading: Boolean = false,
@@ -57,8 +53,8 @@ data class LiveUiState(
 }
 
 class LiveViewModel(
-    private val session: SXtreamSession,
-) {
+    session: SXtreamSession,
+) : CatalogViewModel(session, MediaKind.LIVE) {
     private val _state = MutableStateFlow(
         LiveUiState(
             loading = true,
@@ -68,49 +64,37 @@ class LiveViewModel(
     )
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val loadMutex = Mutex()
     private var queryJob: Job? = null
-    private var shown: CatalogViewKey? = null
 
-    suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
-        if (shown?.sameViewer(session.viewKey(MediaKind.LIVE)) == false) {
-            // Outro perfil: nada do anterior pode continuar na tela.
-            shown = null
-            _state.value = LiveUiState(loading = true)
-        }
-        if (forceRefresh || shown != session.viewKey(MediaKind.LIVE)) {
-            _state.update { it.copy(loading = forceRefresh || it.allItems.isEmpty(), error = null) }
-            show(forceRefresh)
-        } else {
-            val favorites = favoriteKeys()
-            val mode = session.prefs.value.liveViewMode
-            _state.update {
-                if (it.favoriteKeys == favorites && it.layoutMode == mode) {
-                    it
-                } else {
-                    it.copy(favoriteKeys = favorites, layoutMode = mode).filtered()
-                }
+    override fun reset() {
+        _state.value = LiveUiState(loading = true)
+    }
+
+    override fun onLoading(forceRefresh: Boolean) =
+        _state.update { it.copy(loading = forceRefresh || it.allItems.isEmpty(), error = null) }
+
+    override fun onUnchanged() {
+        val favorites = favoriteKeys()
+        val mode = session.prefs.value.liveViewMode
+        _state.update {
+            if (it.favoriteKeys == favorites && it.layoutMode == mode) {
+                it
+            } else {
+                it.copy(favoriteKeys = favorites, layoutMode = mode).filtered()
             }
         }
     }
 
-    /** Enquanto a tela estiver aberta, troca a lista sem aviso quando o catálogo salvo mudar. */
-    suspend fun keepUpdated(): Nothing = session.catalogVersions.collect {
-        loadMutex.withLock { if (shown != null && shown != session.viewKey(MediaKind.LIVE)) show(forceRefresh = false) }
-    }
-
-    private suspend fun show(forceRefresh: Boolean) {
-        val key = session.viewKey(MediaKind.LIVE)
-        when (val res = session.loadCatalog(MediaKind.LIVE, forceRefresh)) {
+    override suspend fun show(forceRefresh: Boolean, opening: Boolean): CatalogViewKey? {
+        val key = currentKey()
+        return when (val res = session.loadCatalog(MediaKind.LIVE, forceRefresh)) {
             is AppResult.Ok -> {
                 val channels = res.value.items.filterIsInstance<LiveChannel>()
                 val categories = res.value.categories
                 val parental = session.parental.value
                 val locked = channels.filter { session.parentalPolicy.isItemLocked(it, parental) }.mapTo(HashSet()) { it.key }
                 val chosen = _state.value.selectedCategoryId
-                val remembered = if (shown == null) chosen ?: session.lastCategory(MediaKind.LIVE) else chosen
-                shown = key.copy(versions = listOf(res.value.version))
+                val remembered = if (opening) chosen ?: session.lastCategory(MediaKind.LIVE) else chosen
                 _state.update { current ->
                     current.copy(
                         loading = false,
@@ -124,8 +108,12 @@ class LiveViewModel(
                         sortOrder = key.sortOrder,
                     ).filtered()
                 }
+                key.copy(versions = listOf(res.value.version))
             }
-            is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
+            is AppResult.Err -> {
+                _state.update { it.copy(loading = false, error = res.error.message) }
+                null
+            }
         }
     }
 

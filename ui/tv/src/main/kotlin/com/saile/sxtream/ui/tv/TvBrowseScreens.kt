@@ -158,8 +158,8 @@ fun TvLiveScreen(
                                         )
                                         if (locked) {
                                             Text("Bloqueado pelo controle parental", color = SlatePalette.Danger, fontSize = 12.sp)
-                                        } else if (ch.quality.name != "NONE") {
-                                            Text(ch.quality.name.replace("_", " "), color = SlatePalette.Slate100, fontSize = 12.sp)
+                                        } else if (ch.quality.label.isNotEmpty()) {
+                                            Text(ch.quality.label, color = SlatePalette.Slate100, fontSize = 12.sp)
                                         }
                                     }
                                     if (fav) {
