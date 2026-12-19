@@ -35,10 +35,14 @@ import com.saile.sxtream.core.security.SecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
 import com.saile.sxtream.core.xtream.naturalCompare
 import com.saile.sxtream.core.xtream.searchKey
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
@@ -54,6 +58,8 @@ class SXtreamSession(
     val userData: UserDataStore,
     val client: XtreamClient,
     val clock: AppClock = SystemAppClock(),
+    /** Rede, parse e banco fora da thread da interface (TV box fraca trava com 50 mil itens). */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     val parentalPolicy = ParentalPolicy(clock)
@@ -223,7 +229,15 @@ class SXtreamSession(
 
     // ---------- Catálogo offline-first (TTL 6h) ----------
 
-    suspend fun loadCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<Pair<List<Category>, List<MediaItem>>> {
+    suspend fun loadCatalog(
+        kind: MediaKind,
+        forceRefresh: Boolean = false,
+    ): AppResult<Pair<List<Category>, List<MediaItem>>> = withContext(io) { loadCatalogBlocking(kind, forceRefresh) }
+
+    private suspend fun loadCatalogBlocking(
+        kind: MediaKind,
+        forceRefresh: Boolean,
+    ): AppResult<Pair<List<Category>, List<MediaItem>>> {
         val cacheKey = "catalog:${kind.name}"
         val lastUpdated = userData.getCacheUpdatedAt(cacheKey) ?: 0L
         val cachedCats = catalog.getCategories(kind)
@@ -254,6 +268,10 @@ class SXtreamSession(
             }
         }
         val items = (itemsRes as AppResult.Ok).value
+        if (items.isEmpty() && cachedItems.isNotEmpty()) {
+            // Painel instável devolvendo lista vazia: não troca um catálogo bom por nada.
+            return AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
+        }
         catalog.replaceCategories(kind, cats)
         catalog.replaceMediaItems(kind, items)
         userData.setCacheUpdatedAt(cacheKey, clock.nowEpochMillis())
@@ -269,18 +287,20 @@ class SXtreamSession(
     fun filterAndSortItems(items: List<MediaItem>, sort: SortOrder = _prefs.value.sortOrder): List<MediaItem> {
         val profile = _activeProfile.value
         val cfg = _parental.value
-        val visibleCats = if (profile.kids) {
-            MediaKind.entries.flatMap { catalog.getCategories(it) }
-                .filter { parentalPolicy.isKidsCategory(it) }
-                .map { it.id }
-                .toSet()
+        // Perfil infantil: só itens em categoria infantil do MESMO tipo (ids se repetem entre ao vivo,
+        // filmes e séries). Sem categoria infantil no painel, não mostra nada (falha fechada).
+        val kidsCats: Map<MediaKind, Set<String>> = if (profile.kids) {
+            items.map { it.kind }.distinct().associateWith { kind ->
+                catalog.getCategories(kind).filter { parentalPolicy.isKidsCategory(it) }.map { it.id }.toSet()
+            }
         } else {
-            emptySet()
+            emptyMap()
         }
         val filtered = items.filter { item ->
             if (profile.kids) {
                 if (item.adult || parentalPolicy.isAdultText(item.rawName)) return@filter false
-                if (visibleCats.isNotEmpty() && item.categoryIds.none { it in visibleCats }) return@filter false
+                val allowed = kidsCats[item.kind].orEmpty()
+                if (item.categoryIds.none { it in allowed }) return@filter false
             }
             !(cfg.hideLocked && parentalPolicy.isItemLocked(item, cfg))
         }
@@ -291,10 +311,10 @@ class SXtreamSession(
         }
     }
 
-    fun searchGlobal(query: String): List<MediaItem> {
+    suspend fun searchGlobal(query: String): List<MediaItem> {
         val norm = searchKey(query)
         if (norm.isBlank()) return emptyList()
-        return filterAndSortItems(catalog.searchItems(norm, limit = 120L), SortOrder.PANEL)
+        return withContext(io) { filterAndSortItems(catalog.searchItems(norm, limit = 120L), SortOrder.PANEL) }
     }
 
     // ---------- Favoritos, Progresso e EPG ----------

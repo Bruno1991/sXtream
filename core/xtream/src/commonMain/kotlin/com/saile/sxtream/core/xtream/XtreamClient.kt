@@ -16,11 +16,13 @@ import com.saile.sxtream.core.model.MovieDetails
 import com.saile.sxtream.core.model.SeriesDetails
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 
 /** Cliente multiplataforma Xtream Codes (`player_api.php` + URLs de stream). */
 class XtreamClient(
@@ -48,7 +50,7 @@ class XtreamClient(
             MediaKind.VOD -> "get_vod_categories"
             MediaKind.SERIES -> "get_series_categories"
         }
-        return mapOk(fetchApi(account, action)) { XtreamParser.parseCategories(it, kind) }
+        return requireJson(fetchApi(account, action)) { XtreamParser.parseCategories(it, kind) }
     }
 
     suspend fun items(
@@ -63,7 +65,7 @@ class XtreamClient(
             MediaKind.SERIES -> "get_series"
         }
         val params = if (!categoryId.isNullOrBlank()) mapOf("category_id" to categoryId) else emptyMap()
-        return mapOk(fetchApi(account, action, params)) { body ->
+        return requireJson(fetchApi(account, action, params)) { body ->
             when (kind) {
                 MediaKind.LIVE -> XtreamParser.parseLiveStreams(body, adultCategoryIds)
                 MediaKind.VOD -> XtreamParser.parseMovies(body, adultCategoryIds)
@@ -130,6 +132,8 @@ class XtreamClient(
             } else {
                 AppResult.Ok(response.bodyAsText())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppResult.Err(AppError.Network(redact(e.message ?: "Falha de rede ao consultar o servidor.", account.password)))
         }
@@ -141,11 +145,28 @@ class XtreamClient(
             is AppResult.Ok -> AppResult.Ok(transform(res.value))
         }
 
+    /** Catálogo: corpo que não é JSON (página de erro, manutenção) é falha, não lista vazia. */
+    private inline fun <T> requireJson(res: AppResult<String>, transform: (String) -> T): AppResult<T> =
+        when (res) {
+            is AppResult.Err -> res
+            is AppResult.Ok -> if (XtreamParser.parseJson(res.value) == null) {
+                AppResult.Err(AppError.Parse("O servidor respondeu em formato inesperado. Tente de novo mais tarde."))
+            } else {
+                AppResult.Ok(transform(res.value))
+            }
+        }
+
     fun close() = http.close()
 
     companion object {
         fun defaultHttpClient(): HttpClient = HttpClient(OkHttp) {
             followRedirects = true
+            // Painéis grandes levam bem mais que os 10 s padrão do OkHttp para gerar get_vod_streams/get_series.
+            install(HttpTimeout) {
+                connectTimeoutMillis = 15_000
+                socketTimeoutMillis = 60_000
+                requestTimeoutMillis = 180_000
+            }
         }
     }
 }
