@@ -9,13 +9,18 @@ import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.GameEvent
 import com.saile.sxtream.core.xtream.isGamesCategory
 import com.saile.sxtream.core.xtream.parseGame
+import com.saile.sxtream.feature.onboarding.CatalogSnapshot
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class GameOfDayItem(
     val channel: LiveChannel,
@@ -46,8 +51,23 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    suspend fun load(forceRefresh: Boolean = false) {
+    private val loadMutex = Mutex()
+    private var shownVersions: Map<MediaKind, Long> = emptyMap()
+
+    suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
         _state.update { it.copy(loading = true, error = null) }
+        show(forceRefresh)
+    }
+
+    /** Enquanto a tela estiver aberta, troca as prateleiras sem aviso quando o catálogo salvo mudar. */
+    suspend fun keepUpdated(): Nothing = session.catalogVersions.collect { versions ->
+        loadMutex.withLock {
+            if (versions.any { (kind, version) -> version > (shownVersions[kind] ?: 0L) }) show(forceRefresh = false)
+        }
+    }
+
+    /** Monta as prateleiras fora da thread da interface (são dezenas de milhares de itens). */
+    private suspend fun show(forceRefresh: Boolean) = withContext(Dispatchers.Default) {
         val profileId = session.activeProfile.value.id
 
         val (liveRes, moviesRes, seriesRes) = coroutineScope {
@@ -57,9 +77,14 @@ class HomeViewModel(
             Triple(live.await(), movies.await(), series.await())
         }
 
-        val livePair = (liveRes as? AppResult.Ok)?.value ?: (emptyList<com.saile.sxtream.core.model.Category>() to emptyList())
-        val moviesPair = (moviesRes as? AppResult.Ok)?.value ?: (emptyList<com.saile.sxtream.core.model.Category>() to emptyList())
-        val seriesPair = (seriesRes as? AppResult.Ok)?.value ?: (emptyList<com.saile.sxtream.core.model.Category>() to emptyList())
+        val live = (liveRes as? AppResult.Ok)?.value ?: EMPTY
+        val movies = (moviesRes as? AppResult.Ok)?.value ?: EMPTY
+        val series = (seriesRes as? AppResult.Ok)?.value ?: EMPTY
+        shownVersions = mapOf(
+            MediaKind.LIVE to live.version,
+            MediaKind.VOD to movies.version,
+            MediaKind.SERIES to series.version,
+        )
 
         val firstError = listOf(liveRes, moviesRes, seriesRes)
             .filterIsInstance<AppResult.Err>()
@@ -67,28 +92,28 @@ class HomeViewModel(
             ?.error
             ?.message
 
-        val liveChannels = livePair.second.filterIsInstance<LiveChannel>()
-        val gamesCatIds = livePair.first.filter { isGamesCategory(it.title) }.map { it.id }.toSet()
+        val liveChannels = live.items.filterIsInstance<LiveChannel>()
+        val gamesCatIds = live.categories.filter { isGamesCategory(it.title) }.map { it.id }.toSet()
         val gamesOfDay = liveChannels
             .filter { ch -> ch.categoryIds.any { it in gamesCatIds } }
             .mapNotNull { ch -> parseGame(ch.rawName)?.let { GameOfDayItem(ch, it) } }
             .take(20)
 
-        val featured = (moviesPair.second.take(6) + seriesPair.second.take(6))
+        val featured = (movies.items.take(6) + series.items.take(6))
             .filter { it.iconUrl.isNotBlank() }
-            .ifEmpty { (moviesPair.second + seriesPair.second + livePair.second).take(8) }
+            .ifEmpty { (movies.items + series.items + live.items).take(8) }
             .take(10)
 
         val shelves = buildList {
-            for (cat in moviesPair.first.take(3)) {
-                val items = moviesPair.second.filter { cat.id in it.categoryIds }.take(15)
+            for (cat in movies.categories.take(3)) {
+                val items = movies.items.filter { cat.id in it.categoryIds }.take(15)
                 if (items.isNotEmpty()) add(HomeShelf("movie_${cat.id}", cat.title, MediaKind.VOD, items))
             }
-            for (cat in seriesPair.first.take(3)) {
-                val items = seriesPair.second.filter { cat.id in it.categoryIds }.take(15)
+            for (cat in series.categories.take(3)) {
+                val items = series.items.filter { cat.id in it.categoryIds }.take(15)
                 if (items.isNotEmpty()) add(HomeShelf("series_${cat.id}", cat.title, MediaKind.SERIES, items))
             }
-            for (cat in livePair.first.filterNot { it.id in gamesCatIds }.take(2)) {
+            for (cat in live.categories.filterNot { it.id in gamesCatIds }.take(2)) {
                 val items = liveChannels.filter { cat.id in it.categoryIds }.take(15)
                 if (items.isNotEmpty()) add(HomeShelf("live_${cat.id}", cat.title, MediaKind.LIVE, items))
             }
@@ -97,7 +122,7 @@ class HomeViewModel(
         val favorites = session.userData.getFavorites(profileId)
         val progress = session.userData.getProgress(profileId).filterNot { it.completed }.take(20)
 
-        val hasAnyData = liveChannels.isNotEmpty() || moviesPair.second.isNotEmpty() || seriesPair.second.isNotEmpty()
+        val hasAnyData = liveChannels.isNotEmpty() || movies.items.isNotEmpty() || series.items.isNotEmpty()
         _state.update {
             it.copy(
                 loading = false,
@@ -124,4 +149,8 @@ class HomeViewModel(
 
     fun resolveMediaItem(kind: MediaKind, itemId: String): MediaItem? =
         session.catalog.getMediaItem(kind, itemId)
+
+    private companion object {
+        val EMPTY = CatalogSnapshot(emptyList(), emptyList(), version = 0L)
+    }
 }

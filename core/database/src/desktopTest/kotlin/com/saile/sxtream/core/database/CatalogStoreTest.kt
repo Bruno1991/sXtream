@@ -21,7 +21,7 @@ class CatalogStoreTest {
         )
         assertEquals(1, store.observeCategories(MediaKind.VOD).first().size)
 
-        store.replaceMediaItems(
+        store.syncMediaItems(
             MediaKind.VOD,
             listOf(
                 Movie(

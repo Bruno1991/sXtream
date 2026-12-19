@@ -43,6 +43,10 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **FTS4 no Android API 23:** escolhido no SQLDelight (ADR 0002) porque Android 6–8 em TV Boxes nem sempre trazem FTS5 compilado no SQLite nativo.
 - **Avatares em Compose Resources:** os 9 PNGs em `ui/design/src/commonMain/composeResources/drawable/` usam `snake_case` (`avatar_*.png`) e correspondem ao enum `AvatarId` em `core/model` (`AvatarImage` em `ui/design`).
 - **Foco D-pad na TV:** `CenterLockedBringIntoViewSpec` + `dpadRepeatThrottle` (~100 ms) + `focusRestorer()` em `ui/tv/TvFocus.kt` garantem rolagem centralizada subindo/descendo sem saltos em TV Box e Fire Stick.
+- **Catálogo permanente:** abre sempre do banco, sem validade; após 6 h confere o painel em segundo plano
+  (`SXtreamSession.refreshInBackground`) e `CatalogStore.syncMediaItems` grava só a diferença. O protocolo Xtream não
+  tem consulta incremental: a lista é baixada inteira, por isso a conferência automática não roda em rede tarifada.
+  Telas novas que listam catálogo chamam `vm.load()` e depois `vm.keepUpdated()`.
 
 ## Status real (revisão de 19/12/2026)
 As fases 0–5 foram implementadas pelo Gemini em 17/12/2026 **sem as aprovações e verificações exigidas** pela

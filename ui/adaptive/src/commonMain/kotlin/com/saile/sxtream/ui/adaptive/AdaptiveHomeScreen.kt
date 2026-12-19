@@ -51,7 +51,10 @@ fun AdaptiveHomeScreen(
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { vm.load(forceRefresh = false) }
+    LaunchedEffect(Unit) {
+        vm.load(forceRefresh = false)
+        vm.keepUpdated()
+    }
 
     if (state.loading && state.shelves.isEmpty() && state.featured.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

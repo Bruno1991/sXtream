@@ -30,6 +30,11 @@ private data class MediaExtra(
     val directSource: String? = null,
 )
 
+/** Resultado de uma sincronização do catálogo; [complete] é falso se foi interrompida no meio. */
+data class CatalogDiff(val added: Int, val updated: Int, val removed: Int, val complete: Boolean = true) {
+    val hasChanges: Boolean get() = added + updated + removed > 0
+}
+
 /** Operações transacionais em lote e busca FTS sem acento sobre o banco local SQLDelight. */
 class CatalogStore(
     private val db: SXtreamDatabase,
@@ -80,50 +85,116 @@ class CatalogStore(
             }
         }
 
-    fun replaceMediaItems(kind: MediaKind, items: List<MediaItem>) {
-        q.transaction {
-            q.deleteMediaByKind(kind.name)
-            q.deleteFtsByKind(kind.name)
-            for (item in items) {
-                val extra = when (item) {
-                    is LiveChannel -> MediaExtra(
-                        epgChannelId = item.epgChannelId,
-                        quality = item.quality,
-                        archiveDays = item.archiveDays,
-                        directSource = item.directSource,
-                    )
-                    is Movie -> MediaExtra(
-                        year = item.year,
-                        rating = item.rating,
-                        extension = item.extension,
-                        quality = item.quality,
-                        directSource = item.directSource,
-                    )
-                    is Series -> MediaExtra(
-                        year = item.year,
-                        rating = item.rating,
-                        plot = item.plot,
-                        backdropUrl = item.backdropUrl,
-                    )
-                }
-                q.upsertMediaItem(
-                    item_key = item.key,
-                    id = item.id,
-                    kind = item.kind.name,
-                    raw_name = item.rawName,
-                    title = item.title,
-                    category_ids = item.categoryIds.joinToString(","),
-                    icon_url = item.iconUrl,
-                    adult = if (item.adult) 1L else 0L,
-                    added_millis = item.addedMillis,
-                    num = item.num.toLong(),
-                    search_text = item.searchText,
-                    extra_json = json.encodeToString(extra),
-                )
-                q.insertFts(item.key, item.kind.name, item.searchText)
+    /** Grava as categorias só se algo mudou. Devolve se houve mudança. */
+    fun syncCategories(kind: MediaKind, categories: List<Category>): Boolean {
+        val unique = categories.distinctBy { it.id }
+        if (getCategories(kind) == unique) return false
+        replaceCategories(kind, unique)
+        return true
+    }
+
+    /**
+     * Deixa o catálogo do tipo igual a [items] gravando só a diferença: o que entrou, saiu ou mudou.
+     *
+     * Grava em lotes curtos para não segurar o banco (a interface lê favoritos e progresso enquanto isso).
+     * [shouldContinue] é consultado dentro de cada transação: se a conta mudar no meio, para de gravar.
+     */
+    fun syncMediaItems(
+        kind: MediaKind,
+        items: List<MediaItem>,
+        shouldContinue: () -> Boolean = { true },
+    ): CatalogDiff {
+        val saved = getMediaItems(kind).associateBy { it.key }
+        val incoming = items.associateBy { it.key }
+        val added = incoming.values.filter { it.key !in saved }
+        val removed = saved.keys.filter { it !in incoming }
+        val updated = incoming.values.filter { item -> saved[item.key]?.let { it != item } == true }
+        val searchChanged = updated.filter { saved.getValue(it.key).searchText != it.searchText }.mapTo(HashSet()) { it.key }
+
+        val ftsRows: Map<String, List<Long>> = if (removed.isEmpty() && searchChanged.isEmpty()) {
+            emptyMap()
+        } else {
+            val stale = removed.toHashSet().apply { addAll(searchChanged) }
+            q.selectFtsRowIdsByKind(kind.name).executeAsList()
+                .mapNotNull { row -> row.item_key?.takeIf { it in stale }?.let { it to row.row_id } }
+                .groupBy({ it.first }, { it.second })
+        }
+
+        fun <T> writeInBatches(list: List<T>, write: (T) -> Unit): Boolean = list.chunked(WRITE_BATCH).all { batch ->
+            q.transactionWithResult {
+                val ok = shouldContinue()
+                if (ok) batch.forEach(write)
+                ok
             }
         }
+
+        val done = writeInBatches(removed) { key ->
+            q.deleteMediaByKey(key)
+            ftsRows[key].orEmpty().forEach(q::deleteFtsByRowId)
+        } && writeInBatches(updated) { item ->
+            updateItem(item)
+            if (item.key in searchChanged) {
+                ftsRows[item.key].orEmpty().forEach(q::deleteFtsByRowId)
+                q.insertFts(item.key, item.kind.name, item.searchText)
+            }
+        } && writeInBatches(added) { item ->
+            insertItem(item)
+            q.insertFts(item.key, item.kind.name, item.searchText)
+        }
+        return CatalogDiff(added = added.size, updated = updated.size, removed = removed.size, complete = done)
     }
+
+    private fun insertItem(item: MediaItem) = q.upsertMediaItem(
+        item_key = item.key,
+        id = item.id,
+        kind = item.kind.name,
+        raw_name = item.rawName,
+        title = item.title,
+        category_ids = item.categoryIds.joinToString(","),
+        icon_url = item.iconUrl,
+        adult = if (item.adult) 1L else 0L,
+        added_millis = item.addedMillis,
+        num = item.num.toLong(),
+        search_text = item.searchText,
+        extra_json = encodeExtra(item),
+    )
+
+    private fun updateItem(item: MediaItem) = q.updateMediaItem(
+        raw_name = item.rawName,
+        title = item.title,
+        category_ids = item.categoryIds.joinToString(","),
+        icon_url = item.iconUrl,
+        adult = if (item.adult) 1L else 0L,
+        added_millis = item.addedMillis,
+        num = item.num.toLong(),
+        search_text = item.searchText,
+        extra_json = encodeExtra(item),
+        item_key = item.key,
+    )
+
+    private fun encodeExtra(item: MediaItem): String = json.encodeToString(
+        when (item) {
+            is LiveChannel -> MediaExtra(
+                epgChannelId = item.epgChannelId,
+                quality = item.quality,
+                archiveDays = item.archiveDays,
+                directSource = item.directSource,
+            )
+            is Movie -> MediaExtra(
+                year = item.year,
+                rating = item.rating,
+                extension = item.extension,
+                quality = item.quality,
+                directSource = item.directSource,
+            )
+            is Series -> MediaExtra(
+                year = item.year,
+                rating = item.rating,
+                plot = item.plot,
+                backdropUrl = item.backdropUrl,
+            )
+        },
+    )
 
     /** Sem `limit`, devolve o catálogo inteiro do tipo (painéis passam de 50 mil itens). */
     fun getMediaItems(kind: MediaKind, limit: Long = Long.MAX_VALUE, offset: Long = 0L): List<MediaItem> =
@@ -210,5 +281,9 @@ class CatalogStore(
                 backdropUrl = extra.backdropUrl,
             )
         }
+    }
+
+    private companion object {
+        const val WRITE_BATCH = 500
     }
 }

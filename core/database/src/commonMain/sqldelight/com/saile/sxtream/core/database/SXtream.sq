@@ -109,8 +109,21 @@ upsertMediaItem:
 INSERT OR REPLACE INTO media_item_entity(item_key, id, kind, raw_name, title, category_ids, icon_url, adult, added_millis, num, search_text, extra_json)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
-deleteFtsByKey:
-DELETE FROM media_fts WHERE item_key = ?;
+-- UPDATE (e não REPLACE) preserva o rowid, que desempata a ordem do painel.
+updateMediaItem:
+UPDATE media_item_entity
+SET raw_name = ?, title = ?, category_ids = ?, icon_url = ?, adult = ?, added_millis = ?, num = ?, search_text = ?, extra_json = ?
+WHERE item_key = ?;
+
+deleteMediaByKey:
+DELETE FROM media_item_entity WHERE item_key = ?;
+
+-- FTS4 não indexa item_key: lê os rowids uma vez e apaga por rowid, em vez de varrer a tabela por item.
+selectFtsRowIdsByKind:
+SELECT CAST(rowid AS INTEGER) AS row_id, item_key FROM media_fts WHERE kind = ?;
+
+deleteFtsByRowId:
+DELETE FROM media_fts WHERE rowid = ?;
 
 insertFts:
 INSERT INTO media_fts(item_key, kind, search_text) VALUES (?, ?, ?);

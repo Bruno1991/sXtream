@@ -58,7 +58,10 @@ fun AdaptiveLiveScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.load(false) }
+    LaunchedEffect(Unit) {
+        vm.load(false)
+        vm.keepUpdated()
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -239,7 +242,10 @@ fun AdaptiveMoviesScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.load(false) }
+    LaunchedEffect(Unit) {
+        vm.load(false)
+        vm.keepUpdated()
+    }
 
     AdaptiveCatalogScaffold(
         title = "Filmes (${state.visibleItems.size})",
@@ -265,7 +271,10 @@ fun AdaptiveSeriesScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.load(false) }
+    LaunchedEffect(Unit) {
+        vm.load(false)
+        vm.keepUpdated()
+    }
 
     AdaptiveCatalogScaffold(
         title = "Séries (${state.visibleItems.size})",

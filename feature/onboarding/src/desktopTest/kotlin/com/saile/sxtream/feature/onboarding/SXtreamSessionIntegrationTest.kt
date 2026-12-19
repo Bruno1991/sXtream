@@ -47,11 +47,11 @@ class SXtreamSessionIntegrationTest {
             assertIs<AppResult.Ok<*>>(login)
 
             val live = session.loadCatalog(MediaKind.LIVE) as AppResult.Ok
-            assertTrue(live.value.first.any { it.title.contains("Jogos do Dia") })
-            assertTrue(live.value.second.isNotEmpty())
+            assertTrue(live.value.categories.any { it.title.contains("Jogos do Dia") })
+            assertTrue(live.value.items.isNotEmpty())
 
             val vod = session.loadCatalog(MediaKind.VOD) as AppResult.Ok
-            assertTrue(vod.value.second.isNotEmpty())
+            assertTrue(vod.value.items.isNotEmpty())
 
             // Busca FTS4 sem acento
             val found = session.searchGlobal("missao")
@@ -61,11 +61,11 @@ class SXtreamSessionIntegrationTest {
             val kid = (session.createProfile("Kids", AvatarId.CAPYBARA, kids = true) as AppResult.Ok).value
             session.selectProfile(kid.id)
             val kidsLive = session.loadCatalog(MediaKind.LIVE) as AppResult.Ok
-            assertTrue(kidsLive.value.first.none { it.adult })
-            assertTrue(kidsLive.value.first.all { it.title.contains("Disney") || it.title.contains("Infantil") })
+            assertTrue(kidsLive.value.categories.none { it.adult })
+            assertTrue(kidsLive.value.categories.all { it.title.contains("Disney") || it.title.contains("Infantil") })
 
             // PlayRequest ao vivo gera URL primária e fallback TS ↔ HLS
-            val channel = live.value.second.filterIsInstance<LiveChannel>().first()
+            val channel = live.value.items.filterIsInstance<LiveChannel>().first()
             val req = session.buildLivePlayRequest(channel)
             assertNotNull(req)
             assertNotNull(req.fallbackUrl)

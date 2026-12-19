@@ -60,7 +60,10 @@ fun TvLiveScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.load(false) }
+    LaunchedEffect(Unit) {
+        vm.load(false)
+        vm.keepUpdated()
+    }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Barra de controles + EPG ao vivo do canal focado
@@ -196,7 +199,10 @@ fun TvMoviesScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.load(false) }
+    LaunchedEffect(Unit) {
+        vm.load(false)
+        vm.keepUpdated()
+    }
 
     TvCatalogScaffold(
         title = "Filmes (${state.visibleItems.size})",
@@ -220,7 +226,10 @@ fun TvSeriesScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.load(false) }
+    LaunchedEffect(Unit) {
+        vm.load(false)
+        vm.keepUpdated()
+    }
 
     TvCatalogScaffold(
         title = "Séries (${state.visibleItems.size})",

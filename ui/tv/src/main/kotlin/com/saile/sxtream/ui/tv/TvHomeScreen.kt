@@ -52,7 +52,10 @@ fun TvHomeScreen(
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { vm.load(forceRefresh = false) }
+    LaunchedEffect(Unit) {
+        vm.load(forceRefresh = false)
+        vm.keepUpdated()
+    }
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides CenterLockedBringIntoViewSpec) {
         if (state.loading && state.shelves.isEmpty() && state.featured.isEmpty()) {

@@ -1,6 +1,7 @@
 package com.saile.sxtream
 
 import android.app.Application
+import android.net.ConnectivityManager
 import com.saile.sxtream.core.common.AppClock
 import com.saile.sxtream.core.common.SystemAppClock
 import com.saile.sxtream.core.database.CatalogStore
@@ -47,7 +48,14 @@ val androidAppModule = module {
     single { CatalogStore(get()) }
     single { UserDataStore(get()) }
     single { XtreamClient() }
-    single { SXtreamSession(get(), get(), get(), get(), get()) }
+    single {
+        val connectivity = androidContext().getSystemService(ConnectivityManager::class.java)
+        SXtreamSession(
+            get(), get(), get(), get(), get(),
+            // A lista inteira pesa vários MB: em dados móveis só pelo botão Atualizar.
+            allowBackgroundRefresh = { connectivity?.isActiveNetworkMetered != true },
+        )
+    }
     single { LanSyncController(get()) }
     single { Media3PlayerController(androidContext()) }
     single<PlayerController> { get<Media3PlayerController>() }

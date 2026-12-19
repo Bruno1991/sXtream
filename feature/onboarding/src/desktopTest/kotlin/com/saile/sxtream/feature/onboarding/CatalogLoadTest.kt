@@ -10,57 +10,11 @@ import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.security.InMemorySecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
-import io.ktor.http.ContentType
-import io.ktor.server.cio.CIO
-import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
-import io.ktor.server.response.respondText
-import io.ktor.server.routing.get
-import io.ktor.server.routing.routing
 import kotlinx.coroutines.test.runTest
-import java.net.ServerSocket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-
-/** Painel falso cujas respostas o teste troca entre uma chamada e outra. */
-private class FakePanel {
-    val port = ServerSocket(0).use { it.localPort }
-    var liveCategories = """[{"category_id":"1","category_name":"Abertos"}]"""
-    var liveStreams = "[]"
-    var vodCategories = "[]"
-    var vodStreams = "[]"
-
-    private val server: EmbeddedServer<*, *> = embeddedServer(CIO, host = "127.0.0.1", port = port) {
-        routing {
-            get("/player_api.php") {
-                val body = when (call.request.queryParameters["action"]) {
-                    null -> AUTH
-                    "get_live_categories" -> liveCategories
-                    "get_live_streams" -> liveStreams
-                    "get_vod_categories" -> vodCategories
-                    "get_vod_streams" -> vodStreams
-                    else -> "[]"
-                }
-                call.respondText(body, ContentType.Application.Json)
-            }
-        }
-    }.start(wait = false)
-
-    fun stop() = server.stop(100, 500)
-
-    companion object {
-        private val AUTH = """{"user_info":{"username":"u","auth":1,"status":"Active","exp_date":"${
-            System.currentTimeMillis() / 1000 + 86_400
-        }","max_connections":"1","active_cons":"0"},"server_info":{}}"""
-    }
-}
-
-private fun channels(count: Int, categoryId: String = "1", firstId: Int = 1): String =
-    (firstId until firstId + count).joinToString(prefix = "[", postfix = "]") { i ->
-        """{"num":$i,"name":"Canal $i","stream_id":$i,"category_id":"$categoryId"}"""
-    }
 
 class CatalogLoadTest {
     private val panel = FakePanel()
@@ -87,21 +41,21 @@ class CatalogLoadTest {
     fun `catálogo do cache não é cortado em 5000 itens`() = runTest {
         panel.liveStreams = channels(6_000)
         login()
-        assertEquals(6_000, live().second.size)
+        assertEquals(6_000, live().items.size)
         // Segunda abertura com cache fresco (sem rede).
-        assertEquals(6_000, live().second.size)
+        assertEquals(6_000, live().items.size)
     }
 
     @Test
     fun `resposta que não é JSON não apaga o catálogo salvo`() = runTest {
         panel.liveStreams = channels(3)
         login()
-        assertEquals(3, live().second.size)
+        assertEquals(3, live().items.size)
 
         panel.liveStreams = "<html>manutenção</html>"
-        assertEquals(3, live(force = true).second.size)
+        assertEquals(3, live(force = true).items.size)
         // E o cache continua lá na abertura seguinte.
-        assertEquals(3, live().second.size)
+        assertEquals(3, live().items.size)
     }
 
     @Test
@@ -111,7 +65,7 @@ class CatalogLoadTest {
         live()
 
         panel.liveStreams = "[]"
-        assertEquals(3, live(force = true).second.size)
+        assertEquals(3, live(force = true).items.size)
     }
 
     @Test
@@ -120,7 +74,7 @@ class CatalogLoadTest {
         login()
         val kids = (session.createProfile("Kids", AvatarId.entries.first(), kids = true) as AppResult.Ok).value
         session.selectProfile(kids.id)
-        assertEquals(0, live().second.size)
+        assertEquals(0, live().items.size)
     }
 
     @Test
@@ -135,7 +89,7 @@ class CatalogLoadTest {
 
         val kids = (session.createProfile("Kids", AvatarId.entries.first(), kids = true) as AppResult.Ok).value
         session.selectProfile(kids.id)
-        assertEquals(0, live().second.size)
-        assertEquals(1, (session.loadCatalog(MediaKind.VOD) as AppResult.Ok).value.second.size)
+        assertEquals(0, live().items.size)
+        assertEquals(1, (session.loadCatalog(MediaKind.VOD) as AppResult.Ok).value.items.size)
     }
 }

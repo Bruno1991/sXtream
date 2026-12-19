@@ -35,16 +35,30 @@ import com.saile.sxtream.core.security.SecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
 import com.saile.sxtream.core.xtream.naturalCompare
 import com.saile.sxtream.core.xtream.searchKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+
+/** Catálogo de um tipo já filtrado para o perfil ativo, com a versão em que foi lido. */
+data class CatalogSnapshot(
+    val categories: List<Category>,
+    val items: List<MediaItem>,
+    val version: Long,
+)
 
 /**
  * Sessão central offline-first do sXtream.
@@ -60,7 +74,18 @@ class SXtreamSession(
     val clock: AppClock = SystemAppClock(),
     /** Rede, parse e banco fora da thread da interface (TV box fraca trava com 50 mil itens). */
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Se a conferência automática pode usar a rede agora (no Android, só rede não tarifada). */
+    private val allowBackgroundRefresh: () -> Boolean = { true },
 ) {
+    private val background = CoroutineScope(SupervisorJob() + io)
+    private val backgroundMutex = Mutex()
+    private val refreshMutexes = MediaKind.entries.associateWith { Mutex() }
+
+    private val _catalogVersions = MutableStateFlow<Map<MediaKind, Long>>(emptyMap())
+
+    /** Sobe a versão do tipo sempre que o catálogo salvo muda; as telas abertas se atualizam por aqui. */
+    val catalogVersions: StateFlow<Map<MediaKind, Long>> = _catalogVersions.asStateFlow()
+
     private val json = Json { ignoreUnknownKeys = true }
     val parentalPolicy = ParentalPolicy(clock)
     val pinLockout = PinLockout(clock, vault)
@@ -227,56 +252,89 @@ class SXtreamSession(
         if (_activeProfile.value.id == profileId) selectProfile(Profile.MAIN_ID)
     }
 
-    // ---------- Catálogo offline-first (TTL 6h) ----------
+    // ---------- Catálogo permanente com atualização silenciosa ----------
 
-    suspend fun loadCatalog(
-        kind: MediaKind,
-        forceRefresh: Boolean = false,
-    ): AppResult<Pair<List<Category>, List<MediaItem>>> = withContext(io) { loadCatalogBlocking(kind, forceRefresh) }
-
-    private suspend fun loadCatalogBlocking(
-        kind: MediaKind,
-        forceRefresh: Boolean,
-    ): AppResult<Pair<List<Category>, List<MediaItem>>> {
-        val cacheKey = "catalog:${kind.name}"
-        val lastUpdated = userData.getCacheUpdatedAt(cacheKey) ?: 0L
-        val cachedCats = catalog.getCategories(kind)
-        val cachedItems = catalog.getMediaItems(kind)
-        val fresh = cachedCats.isNotEmpty() && cachedItems.isNotEmpty() && (clock.nowEpochMillis() - lastUpdated) < CATALOG_TTL_MS
-
-        if (!forceRefresh && fresh) {
-            return AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
+    /**
+     * Devolve o catálogo salvo na hora, tenha a idade que tiver; só espera a rede quando ainda não há
+     * nada salvo ou com [forceRefresh]. Se passou de [CATALOG_CHECK_MS], confere o painel em segundo
+     * plano e avisa por [catalogVersions] quando algo mudou.
+     */
+    suspend fun loadCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<CatalogSnapshot> = withContext(io) {
+        var snapshot = readCatalog(kind)
+        if (forceRefresh || snapshot.items.isEmpty()) {
+            val hadItems = snapshot.items.isNotEmpty()
+            val res = refreshCatalog(kind, skipIfRecent = !forceRefresh)
+            if (res is AppResult.Err && !hadItems && _account.value != null) return@withContext res
+            snapshot = readCatalog(kind)
+        } else {
+            refreshInBackground(kind)
         }
-
-        val acc = _account.value ?: return AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
-        val catsRes = client.categories(acc, kind)
-        if (catsRes is AppResult.Err) {
-            return if (cachedItems.isNotEmpty()) {
-                AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
-            } else {
-                catsRes
-            }
-        }
-        val cats = (catsRes as AppResult.Ok).value
-        val adultIds = cats.filter { it.adult }.map { it.id }.toSet()
-        val itemsRes = client.items(acc, kind, adultCategoryIds = adultIds)
-        if (itemsRes is AppResult.Err) {
-            return if (cachedItems.isNotEmpty()) {
-                AppResult.Ok(filterCategories(cats) to filterAndSortItems(cachedItems))
-            } else {
-                itemsRes
-            }
-        }
-        val items = (itemsRes as AppResult.Ok).value
-        if (items.isEmpty() && cachedItems.isNotEmpty()) {
-            // Painel instável devolvendo lista vazia: não troca um catálogo bom por nada.
-            return AppResult.Ok(filterCategories(cachedCats) to filterAndSortItems(cachedItems))
-        }
-        catalog.replaceCategories(kind, cats)
-        catalog.replaceMediaItems(kind, items)
-        userData.setCacheUpdatedAt(cacheKey, clock.nowEpochMillis())
-        return AppResult.Ok(filterCategories(cats) to filterAndSortItems(items))
+        AppResult.Ok(
+            snapshot.copy(
+                categories = filterCategories(snapshot.categories),
+                items = filterAndSortItems(snapshot.items),
+            ),
+        )
     }
+
+    private fun readCatalog(kind: MediaKind): CatalogSnapshot {
+        // Versão lida antes dos dados: se mudar no meio, a tela recarrega em vez de perder a mudança.
+        val version = _catalogVersions.value[kind] ?: 0L
+        return CatalogSnapshot(catalog.getCategories(kind), catalog.getMediaItems(kind), version)
+    }
+
+    private fun catalogAgeMillis(kind: MediaKind): Long? =
+        userData.getCacheUpdatedAt(cacheKey(kind))?.let { clock.nowEpochMillis() - it }
+
+    private fun refreshInBackground(kind: MediaKind) {
+        val age = catalogAgeMillis(kind)
+        if (age != null && age < CATALOG_CHECK_MS) return
+        // Sem marca de atualização, a primeira carga foi interrompida: completa em qualquer rede.
+        if (age != null && !allowBackgroundRefresh()) return
+        background.launch {
+            // Um tipo por vez: a lista inteira em memória pesa em TV box.
+            backgroundMutex.withLock {
+                try {
+                    refreshCatalog(kind, skipIfRecent = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // O catálogo salvo continua valendo; tenta de novo na próxima abertura.
+                }
+            }
+        }
+    }
+
+    /** Baixa a lista do painel (o protocolo Xtream não informa só as mudanças) e grava a diferença. */
+    private suspend fun refreshCatalog(kind: MediaKind, skipIfRecent: Boolean): AppResult<Unit> =
+        refreshMutexes.getValue(kind).withLock {
+            // Outra tela pode ter acabado de atualizar enquanto esta esperava.
+            if (skipIfRecent && catalogAgeMillis(kind)?.let { it < CATALOG_CHECK_MS } == true) return AppResult.Ok(Unit)
+
+            val acc = _account.value ?: return AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
+            val cats = when (val res = client.categories(acc, kind)) {
+                is AppResult.Err -> return res
+                is AppResult.Ok -> res.value
+            }
+            val adultIds = cats.filter { it.adult }.map { it.id }.toSet()
+            val items = when (val res = client.items(acc, kind, adultCategoryIds = adultIds)) {
+                is AppResult.Err -> return res
+                is AppResult.Ok -> res.value
+            }
+            // Painel instável devolvendo lista vazia: não troca um catálogo bom por nada.
+            if (items.isEmpty() || (cats.isEmpty() && catalog.getCategories(kind).isNotEmpty())) return AppResult.Ok(Unit)
+            if (_account.value != acc) return AppResult.Ok(Unit)
+
+            val catsChanged = catalog.syncCategories(kind, cats)
+            val diff = catalog.syncMediaItems(kind, items, shouldContinue = { _account.value == acc })
+            if (diff.complete) userData.setCacheUpdatedAt(cacheKey(kind), clock.nowEpochMillis())
+            if (catsChanged || diff.hasChanges) {
+                _catalogVersions.update { it + (kind to (it[kind] ?: 0L) + 1L) }
+            }
+            return AppResult.Ok(Unit)
+        }
+
+    private fun cacheKey(kind: MediaKind) = "catalog:${kind.name}"
 
     fun filterCategories(categories: List<Category>): List<Category> {
         val profile = _activeProfile.value
@@ -433,6 +491,6 @@ class SXtreamSession(
         private const val KEY_PREFS = "display_prefs_json"
         private const val KEY_PARENTAL = "parental_cfg"
         private const val KEY_ACTIVE_PROFILE = "active_profile_id"
-        private const val CATALOG_TTL_MS = 6L * 3_600_000L
+        private const val CATALOG_CHECK_MS = 6L * 3_600_000L
     }
 }

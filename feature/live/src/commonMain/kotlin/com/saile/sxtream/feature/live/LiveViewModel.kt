@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class LiveUiState(
     val loading: Boolean = false,
@@ -38,12 +40,25 @@ class LiveViewModel(
     )
     val state: StateFlow<LiveUiState> = _state.asStateFlow()
 
-    suspend fun load(forceRefresh: Boolean = false) {
+    private val loadMutex = Mutex()
+    private var shownVersion = 0L
+
+    suspend fun load(forceRefresh: Boolean = false) = loadMutex.withLock {
         _state.update { it.copy(loading = true, error = null) }
+        show(forceRefresh)
+    }
+
+    /** Enquanto a tela estiver aberta, troca a lista sem aviso quando o catálogo salvo mudar. */
+    suspend fun keepUpdated(): Nothing = session.catalogVersions.collect { versions ->
+        loadMutex.withLock { if ((versions[MediaKind.LIVE] ?: 0L) > shownVersion) show(forceRefresh = false) }
+    }
+
+    private suspend fun show(forceRefresh: Boolean) {
         val favKeys = session.userData.getFavorites(session.activeProfile.value.id).map { it.itemKey }.toSet()
         when (val res = session.loadCatalog(MediaKind.LIVE, forceRefresh)) {
             is AppResult.Ok -> {
-                val (cats, rawItems) = res.value
+                val (cats, rawItems, version) = res.value
+                shownVersion = version
                 val channels = rawItems.filterIsInstance<LiveChannel>()
                 val selected = _state.value.selectedCategoryId?.takeIf { id -> cats.any { it.id == id } }
                 _state.update {
