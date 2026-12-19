@@ -162,6 +162,7 @@ fun AdaptiveApp(
                             section = section,
                             compact = windowSize == AdaptiveWindowSize.COMPACT,
                             profile = activeProfile,
+                            updateAvailable = deps.updates?.available?.collectAsState(false)?.value == true,
                             onSelectSection = { route = AdaptiveRoute.Main(it) },
                             onOpenProfiles = { route = AdaptiveRoute.Profiles },
                         ) {
@@ -191,6 +192,7 @@ fun AdaptiveApp(
 
                                     AdaptiveSection.ACCOUNT -> AdaptiveSettingsScreen(
                                         vm = deps.settings,
+                                        updates = deps.updates,
                                         versionName = versionName,
                                         darkTheme = darkTheme,
                                         onToggleTheme = { darkTheme = !darkTheme },
@@ -212,6 +214,7 @@ private fun AdaptiveMainShell(
     section: AdaptiveSection,
     compact: Boolean,
     profile: Profile,
+    updateAvailable: Boolean,
     onSelectSection: (AdaptiveSection) -> Unit,
     onOpenProfiles: () -> Unit,
     content: @Composable () -> Unit,
@@ -240,7 +243,7 @@ private fun AdaptiveMainShell(
                     .height(60.dp),
             ) {
                 AdaptiveSection.entries.filter { it != AdaptiveSection.SEARCH }.forEach { item ->
-                    AdaptiveNavItem(item, item == section, Modifier.weight(1f).fillMaxHeight()) { onSelectSection(item) }
+                    AdaptiveNavItem(item, item == section, updateAvailable && item == AdaptiveSection.ACCOUNT, Modifier.weight(1f).fillMaxHeight()) { onSelectSection(item) }
                 }
             }
         }
@@ -258,7 +261,12 @@ private fun AdaptiveMainShell(
                 AdaptiveProfileButton(profile, onOpenProfiles)
                 AdaptiveSection.entries.forEach { item ->
                     // Com o aparelho deitado sobra pouca altura: os itens encolhem em vez de sumir.
-                    AdaptiveNavItem(item, item == section, Modifier.fillMaxWidth().weight(1f, fill = false).height(64.dp)) {
+                    AdaptiveNavItem(
+                        item,
+                        item == section,
+                        updateAvailable && item == AdaptiveSection.ACCOUNT,
+                        Modifier.fillMaxWidth().weight(1f, fill = false).height(64.dp),
+                    ) {
                         onSelectSection(item)
                     }
                 }
@@ -299,6 +307,7 @@ private fun AdaptiveProfileButton(profile: Profile, onClick: () -> Unit) {
 private fun AdaptiveNavItem(
     section: AdaptiveSection,
     selected: Boolean,
+    notice: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -312,7 +321,10 @@ private fun AdaptiveNavItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Icon(section.icon, null, tint = color, modifier = Modifier.size(22.dp))
+            Box {
+                Icon(section.icon, if (notice) "Atualização disponível" else null, tint = color, modifier = Modifier.size(22.dp))
+                if (notice) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+            }
             Text(section.label, color = color, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
         }
     }

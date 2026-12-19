@@ -14,7 +14,6 @@ kotlin {
         api(projects.core.security)
         api(projects.core.parental)
         api(projects.core.player)
-        api(projects.core.update)
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.kotlinx.serialization.json)
         implementation(libs.androidx.lifecycle.viewmodel)

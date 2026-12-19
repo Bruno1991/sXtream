@@ -20,6 +20,9 @@ import com.saile.sxtream.core.player.Media3PlayerController
 import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.security.AndroidSecretVault
 import com.saile.sxtream.core.security.SecretVault
+import com.saile.sxtream.core.update.AppUpdates
+import com.saile.sxtream.core.update.ManifestVerifier
+import com.saile.sxtream.core.update.ReleaseUpdater
 import com.saile.sxtream.core.xtream.XtreamClient
 import com.saile.sxtream.feature.details.DetailsViewModel
 import com.saile.sxtream.feature.home.HomeViewModel
@@ -32,9 +35,12 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
 import com.saile.sxtream.feature.sync.LanSyncController
 import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import com.saile.sxtream.ui.tv.TvDependencies
+import com.saile.sxtream.update.ApkInstaller
+import com.saile.sxtream.update.UpdateNetwork
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -57,6 +63,9 @@ class SXtreamApplication : Application(), SingletonImageLoader.Factory {
         .build()
 }
 
+/** Prévia e debug têm outra assinatura: o Android recusaria o APK da Release por cima delas. */
+internal val UPDATES_ENABLED = BuildConfig.BUILD_TYPE == "release"
+
 val androidAppModule = module {
     single<AppClock> { SystemAppClock() }
     single<SecretVault> { AndroidSecretVault(androidContext()) }
@@ -75,6 +84,24 @@ val androidAppModule = module {
     single { LanSyncController(get()) }
     single { Media3PlayerController(androidContext()) }
     single<PlayerController> { get<Media3PlayerController>() }
+    single {
+        val context = androidContext()
+        val network = UpdateNetwork(context)
+        val verifier = ManifestVerifier(BuildConfig.MANIFEST_PUBLIC_KEYS)
+        AppUpdates(
+            updater = { automatic ->
+                ReleaseUpdater(
+                    repo = BuildConfig.REPO,
+                    currentVersion = BuildConfig.VERSION_CODE.toLong(),
+                    verifier = verifier,
+                    dir = context.filesDir.resolve("updates"),
+                    open = { url -> network.open(url, automatic) },
+                )
+            },
+            installer = ApkInstaller(context)::install,
+        )
+    }
+    single { UpdateViewModel(get()) }
 
     factory { OnboardingViewModel(get()) }
     factory { ProfilesViewModel(get()) }
@@ -101,6 +128,7 @@ val androidAppModule = module {
             settings = get(),
             player = get(),
             media3 = get(),
+            updates = if (UPDATES_ENABLED) get() else null,
         )
     }
 
@@ -118,6 +146,7 @@ val androidAppModule = module {
             settings = get(),
             player = get(),
             playerController = get(),
+            updates = if (UPDATES_ENABLED) get() else null,
         )
     }
 }

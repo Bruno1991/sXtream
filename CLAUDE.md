@@ -72,14 +72,24 @@ diverge está em `docs/REVISAO-2026-12-19.md`; o plano de padronização em `doc
 - Existe: core (cliente Xtream, parse, banco, PIN, parental, cofres), ViewModels, telas TV e adaptativas, player
   Media3 (Android) e VLCJ (Desktop; exige VLC 64-bit instalado), sync em LAN simplificado.
 - Divergências principais: sync sem pareamento ECDH/SAS, HLC nem tombstone (chave derivada da conta Xtream);
-  navegação manual em vez de Navigation Compose; sem atualizador, PiP, MediaSession, XMLTV, paginação nem MSI
+  navegação manual em vez de Navigation Compose; sem PiP, MediaSession, XMLTV, paginação nem MSI
   publicado.
 - O player híbrido JavaFX que o Gemini deixou sem commit foi arquivado na branch local
   `arquivo/gemini-player-javafx` e não está na `main`.
 
-## Release
-- Só com OK do usuário, a partir de commit limpo (tag = commit do binário) e **assinada com a chave de release**
-  (`SXTREAM_KEYSTORE_FILE`, `SXTREAM_KEYSTORE_PASSWORD`, `SXTREAM_KEY_ALIAS`, `SXTREAM_KEY_PASSWORD` em
-  `C:\dev\.env`): `.\scripts\release.ps1 -Version X.Y.Z`. Nunca publicar APK debug.
-- As v1.0.0–1.0.2 publicadas pelo Gemini são APK debug (assinatura "Android Debug"); a primeira release assinada
-  não instala por cima delas sem desinstalar.
+## Release e atualização do app
+- Só com OK do usuário. Suba `versionName` em `gradle.properties`, faça o commit e rode
+  `python scripts/publicar.py "o que mudou"`: testes, APK e manifesto assinados, tag `vX.Y.Z`, push e Release com
+  `sXtream.apk`, `app_manifest.json` e `app_manifest.json.sig`. `--so-gerar` deixa os arquivos em `build/release` para
+  testar antes. Nunca publicar APK debug.
+- **Atualização, mesmo método do sFoto:** `core/update` lê o manifesto da última Release, confere a assinatura ECDSA
+  com `config/manifest_public_key.txt`, baixa com retomada e SHA-256 e entrega ao instalador (`apps/android`, pacote
+  `update`). Ao abrir, em qualquer internet; a cada 6 h (`UpdateWorker`), só em Wi-Fi ou cabo sem cobrança. Só no APK de
+  release: prévia e debug têm outra assinatura. O aviso é um ponto na aba Conta e em Configurações na TV.
+- Chaves em `C:\dev\.secrets`: `sxtream-release.jks` (APK, variáveis `SXTREAM_*` do `.env`) e
+  `sxtream-manifest-signing.pem` (manifesto). Perder a primeira impede instalar por cima; perder a segunda impede o
+  aviso de atualização.
+- As v1.0.0 a 1.0.2 são APK debug: para instalar a 1.1.0 é preciso desinstalar antes.
+- **Ícones:** `scripts/generate-icons.py`. Banner 16:9 (`drawable-*/banner`) para Android TV; ícone 16:9 em
+  `drawable-television-*/ic_launcher`, com o nome dentro do quadrado central, porque o Fire TV pode usar o ícone no lugar
+  do banner e cortá-lo. Ícone em `drawable`, não em `mipmap` (relato de ícone sumido no Fire OS 7).

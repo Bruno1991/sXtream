@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parent.parent
 FONT_PATH = r"C:\Windows\Fonts\ariblk.ttf"
 RES_ROOT = ROOT / "apps" / "android" / "src" / "main" / "res"
 
+# 160x90 dp em cada densidade, a tabela do Google para Android TV.
+TV_SIZES = {"mdpi": (160, 90), "hdpi": (240, 135), "xhdpi": (320, 180), "xxhdpi": (480, 270), "xxxhdpi": (640, 360)}
+
 
 def make_gradient(w: int, h: int) -> Image.Image:
     img = Image.new("RGBA", (w, h))
@@ -77,7 +80,8 @@ def main() -> None:
     icon_1024 = Image.alpha_composite(bg_1_1, render_skewed_text(1024, 1024, "sTv", 330, -6))
 
     for density, size in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
-        d = RES_ROOT / f"mipmap-{density}"
+        # Em drawable, não em mipmap: no Fire OS 7 há relato de ícone em mipmap que não aparece na tela inicial.
+        d = RES_ROOT / f"drawable-{density}"
         d.mkdir(parents=True, exist_ok=True)
         resized = icon_1024.resize((size, size), Image.Resampling.LANCZOS)
         resized.save(d / "ic_launcher.png")
@@ -91,10 +95,15 @@ def main() -> None:
     )
 
     banner_1080 = Image.alpha_composite(make_gradient(1920, 1080), render_skewed_text(1920, 1080, "sXtream", 300, -6))
-    for density, (w, h) in [("xhdpi", (320, 180)), ("xxhdpi", (480, 270)), ("xxxhdpi", (640, 360))]:
-        bd = RES_ROOT / f"drawable-{density}"
-        bd.mkdir(parents=True, exist_ok=True)
-        banner_1080.resize((w, h), Image.Resampling.LANCZOS).save(bd / "banner.png")
+    # Ícone comum na TV: o Fire TV pode usá-lo no lugar do banner e cortar em quadrado. O nome inteiro fica dentro do
+    # quadrado central, então serve largo ou cortado.
+    tv_icon_1080 = Image.alpha_composite(make_gradient(1920, 1080), render_skewed_text(1920, 1080, "sXtream", 220, -5))
+    for density, (w, h) in TV_SIZES.items():
+        for folder, name, image in [("drawable", "banner", banner_1080), ("drawable-television", "ic_launcher", tv_icon_1080)]:
+            bd = RES_ROOT / f"{folder}-{density}"
+            bd.mkdir(parents=True, exist_ok=True)
+            # Sem transparência: launcher de TV não pinta fundo atrás.
+            image.resize((w, h), Image.Resampling.LANCZOS).convert("RGB").save(bd / f"{name}.png")
 
     pkg_dir = ROOT / "apps" / "desktop" / "packaging"
     res_dir = ROOT / "apps" / "desktop" / "src" / "main" / "resources"

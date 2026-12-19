@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +37,8 @@ import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.feature.settings.PinDialogMode
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
+import com.saile.sxtream.feature.settings.toCard
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
 import kotlinx.coroutines.launch
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TvSettingsScreen(
     vm: SettingsViewModel,
+    updates: UpdateViewModel?,
     versionName: String,
     onOpenProfiles: () -> Unit,
     onLoggedOut: () -> Unit,
@@ -102,6 +106,10 @@ fun TvSettingsScreen(
                             Text(text = status, color = SlatePalette.Slate100, fontSize = 13.sp)
                         }
                     }
+                }
+
+                if (updates != null) {
+                    item(key = "sec_update") { TvUpdateCard(updates, versionName) }
                 }
 
                 // 2. Dados Xtream (Testar e salvar ao lado de Sair)
@@ -333,5 +341,17 @@ private fun SettingsCard(
     ) {
         Text(text = title, color = SlatePalette.Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         content()
+    }
+}
+
+@Composable
+private fun TvUpdateCard(updates: UpdateViewModel, versionName: String) {
+    val card = updates.state.collectAsState().value.toCard()
+    SettingsCard(title = "Atualização do app") {
+        Text("Versão instalada: $versionName", color = SlatePalette.Slate100, fontSize = 13.sp)
+        Text(card.message, color = SlatePalette.Slate50, fontSize = 15.sp)
+        card.fraction?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+        card.error?.let { Text(it, color = SlatePalette.Danger, fontSize = 14.sp) }
+        TvButton(label = card.action, primary = card.available, enabled = !card.busy, onClick = updates::onAction)
     }
 }

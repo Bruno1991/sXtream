@@ -15,6 +15,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
 import com.saile.sxtream.ui.design.SxIcons
 
 /** Dependências compartilhadas pelos alvos adaptativos (Celular, Tablet e Desktop). */
@@ -31,6 +32,8 @@ data class AdaptiveDependencies(
     val settings: SettingsViewModel,
     val player: PlayerViewModel,
     val playerController: PlayerController,
+    /** null quando esta instalação não se atualiza pelo GitHub (PC, prévia e debug). */
+    val updates: UpdateViewModel? = null,
 )
 
 enum class AdaptiveWindowSize { COMPACT, MEDIUM, EXPANDED }

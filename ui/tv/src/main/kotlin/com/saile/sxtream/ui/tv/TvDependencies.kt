@@ -14,6 +14,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
 
 /** Dependências injetadas via Koin na camada Compose for TV. */
 data class TvDependencies(
@@ -29,6 +30,8 @@ data class TvDependencies(
     val settings: SettingsViewModel,
     val player: PlayerViewModel,
     val media3: Media3PlayerController,
+    /** null quando esta instalação não se atualiza pelo GitHub (prévia e debug). */
+    val updates: UpdateViewModel? = null,
 )
 
 enum class TvSection(val label: String) {

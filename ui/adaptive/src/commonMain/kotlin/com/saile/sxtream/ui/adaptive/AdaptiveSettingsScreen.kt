@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -40,17 +41,20 @@ import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.feature.settings.PinDialogMode
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
+import com.saile.sxtream.feature.settings.toCard
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdaptiveSettingsScreen(
     vm: SettingsViewModel,
+    updates: UpdateViewModel?,
     versionName: String,
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -93,6 +97,10 @@ fun AdaptiveSettingsScreen(
                         if (info.isTrial) SettingsFact("Tipo", "Teste")
                     }
                 }
+            }
+
+            if (updates != null) {
+                item(key = "set_update") { AdaptiveUpdateCard(updates, versionName) }
             }
 
             item(key = "set_catalog") {
@@ -318,3 +326,19 @@ private fun statusText(info: AccountInfo): String = when (info.status) {
 }
 
 private fun formatDate(millis: Long): String = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Date(millis))
+
+@Composable
+private fun AdaptiveUpdateCard(updates: UpdateViewModel, versionName: String) {
+    val card = updates.state.collectAsState().value.toCard()
+    AdaptiveSettingsCard(title = "Atualização do app") {
+        SettingsFact("Versão instalada", versionName)
+        Text(card.message, fontSize = 13.sp)
+        card.fraction?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+        card.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        if (card.available) {
+            Button(onClick = updates::onAction, enabled = !card.busy) { Text(card.action) }
+        } else {
+            OutlinedButton(onClick = updates::onAction, enabled = !card.busy) { Text(card.action) }
+        }
+    }
+}

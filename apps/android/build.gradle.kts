@@ -2,9 +2,18 @@ plugins {
     alias(libs.plugins.sxtream.android.app)
 }
 
+// Chaves PÚBLICAS dos manifestos de atualização (uma por linha; "#" comenta): o app aceita qualquer uma.
+val manifestKeys = rootDir.resolve("config/manifest_public_key.txt").readLines().map(String::trim)
+    .filter { it.isNotEmpty() && !it.startsWith("#") }.joinToString(",")
+    .also { require(it.isNotEmpty()) { "config/manifest_public_key.txt sem chave" } }
+
 android {
     buildFeatures {
         buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField("String", "REPO", "\"Bruno1991/sXtream\"")
+        buildConfigField("String", "MANIFEST_PUBLIC_KEYS", "\"$manifestKeys\"")
     }
 }
 
@@ -15,6 +24,7 @@ dependencies {
     implementation(projects.core.security)
     implementation(projects.core.xtream)
     implementation(projects.core.player)
+    implementation(projects.core.update)
     implementation(projects.feature.onboarding)
     implementation(projects.feature.profiles)
     implementation(projects.feature.home)
@@ -32,6 +42,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.koin.core)
     implementation(libs.koin.android)
     implementation(libs.coil.compose)

@@ -42,7 +42,7 @@ extensions.configure<ApplicationExtension> {
         versionCode = appVersionCode
     }
     // Chave de release: só pelas variáveis de ambiente (C:\dev\.env). Sem elas o APK release sai sem assinatura
-    // e o scripts/release.ps1 recusa publicar.
+    // e o scripts/publicar.py recusa publicar.
     val keystoreFile = providers.environmentVariable("SXTREAM_KEYSTORE_FILE").orNull
     if (!keystoreFile.isNullOrBlank()) {
         signingConfigs {

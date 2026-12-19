@@ -1,0 +1,4 @@
+# Chaves PÚBLICAS dos manifestos de atualização (ECDSA P-256, SPKI Base64), uma por linha.
+# A privada fica em C:\dev\.secrets\sxtream-manifest-signing.pem. Trocar de chave: acrescente a nova aqui,
+# publique um app com as duas e só depois assine com a nova.
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBGrPC2JK/B7W75etJ5zjQ9BHfOgXteozWdtGrYgZHba7chNEKa8hYGMl8feot/0cA5iQftSd0HBSG18RReJgzQ==

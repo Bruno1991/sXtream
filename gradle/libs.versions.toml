@@ -7,6 +7,7 @@ androidx-activity-compose = "1.11.0"
 androidx-core = "1.16.0"
 androidx-lifecycle = "2.9.6"
 androidx-navigation = "2.9.2"
+androidx-work = "2.10.0"
 media3 = "1.11.1"
 ktor = "3.1.3"
 sqldelight = "2.4.1"
@@ -53,6 +54,7 @@ ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref 
 # AndroidX & Compose
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
 androidx-tv-material = { module = "androidx.tv:tv-material", version.ref = "androidx-tv-material" }
 androidx-lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
 androidx-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "androidx-navigation" }

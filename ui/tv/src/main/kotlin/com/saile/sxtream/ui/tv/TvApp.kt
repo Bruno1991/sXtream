@@ -115,6 +115,7 @@ fun TvApp(
             is TvRoute.Main -> {
                 TvMainShell(
                     section = current.section,
+                    updateAvailable = deps.updates?.available?.collectAsState(false)?.value == true,
                     activeProfileName = activeProfile.name,
                     activeProfileAvatar = activeProfile.avatar,
                     onSelectSection = { route = TvRoute.Main(it) },
@@ -200,6 +201,7 @@ fun TvApp(
                         TvSection.SETTINGS -> {
                             TvSettingsScreen(
                                 vm = deps.settings,
+                                updates = deps.updates,
                                 versionName = versionName,
                                 onOpenProfiles = { route = TvRoute.Profiles },
                                 onLoggedOut = { route = TvRoute.Onboarding },
@@ -215,6 +217,7 @@ fun TvApp(
 @Composable
 private fun TvMainShell(
     section: TvSection,
+    updateAvailable: Boolean,
     activeProfileName: String,
     activeProfileAvatar: com.saile.sxtream.core.model.AvatarId,
     onSelectSection: (TvSection) -> Unit,
@@ -242,7 +245,7 @@ private fun TvMainShell(
             ) {
                 TvSection.entries.forEach { item ->
                     TvButton(
-                        label = item.label,
+                        label = if (updateAvailable && item == TvSection.SETTINGS) "● ${item.label}" else item.label,
                         selected = item == section,
                         primary = item == section,
                         onClick = { onSelectSection(item) },
