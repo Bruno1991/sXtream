@@ -73,6 +73,7 @@ fun TvOnboardingScreen(
                 value = state.server,
                 onValueChange = vm::onServerChange,
                 label = "Servidor ou link M3U",
+                modifier = Modifier.initialFocus(),
                 placeholder = "http://servidor:8080",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -149,6 +150,6 @@ internal fun TvTextField(
             focusedContainerColor = SlatePalette.Slate900,
             unfocusedContainerColor = SlatePalette.Slate900,
         ),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().verticalKeysLeaveField(),
     )
 }

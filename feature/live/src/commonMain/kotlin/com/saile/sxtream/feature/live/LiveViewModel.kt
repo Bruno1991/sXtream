@@ -162,8 +162,6 @@ class LiveViewModel(
         }
     }
 
-    fun isChannelLocked(channel: LiveChannel): Boolean = channel.key in _state.value.lockedKeys
-
     private companion object {
         const val QUERY_DELAY_MS = 150L
     }

@@ -181,7 +181,7 @@ private fun LiveRow(
     onClick: () -> Unit,
 ) {
     val detail = when {
-        locked -> "Bloqueado pelo controle parental"
+        locked -> "Pede o PIN parental"
         else -> listOfNotNull(
             if (channel.num > 0) "Canal ${channel.num}" else null,
             channel.quality.label.ifEmpty { null },
@@ -192,7 +192,7 @@ private fun LiveRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(enabled = !locked, onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

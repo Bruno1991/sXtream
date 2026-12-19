@@ -128,10 +128,10 @@ fun TvLiveScreen(
                         contentPadding = PaddingValues(vertical = 8.dp),
                     ) {
                         items(state.visibleItems, key = { it.key }) { ch ->
-                            val locked = vm.isChannelLocked(ch)
+                            val locked = ch.key in state.lockedKeys
                             val fav = ch.key in state.favoriteKeys
                             TvCardSurface(
-                                onClick = { if (!locked) onPlayChannel(ch, state.visibleItems) },
+                                onClick = { onPlayChannel(ch, state.visibleItems) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onFocusChanged { if (it.isFocused) scope.launch { vm.onFocusChannel(ch) } },
@@ -157,7 +157,7 @@ fun TvLiveScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         if (locked) {
-                                            Text("Bloqueado pelo controle parental", color = SlatePalette.Danger, fontSize = 12.sp)
+                                            Text("Pede o PIN parental", color = SlatePalette.Danger, fontSize = 12.sp)
                                         } else if (ch.quality.label.isNotEmpty()) {
                                             Text(ch.quality.label, color = SlatePalette.Slate100, fontSize = 12.sp)
                                         }
@@ -171,18 +171,17 @@ fun TvLiveScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 160.dp),
+                        columns = GridCells.Adaptive(minSize = 132.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight().dpadRepeatThrottle().focusRestorer(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(vertical = 8.dp),
                     ) {
                         items(state.visibleItems, key = { it.key }) { ch ->
-                            val locked = vm.isChannelLocked(ch)
                             TvMediaCard(
                                 item = ch,
-                                onClick = { if (!locked) onPlayChannel(ch, state.visibleItems) },
-                                modifier = Modifier.onFocusChanged { if (it.isFocused) scope.launch { vm.onFocusChannel(ch) } },
+                                onClick = { onPlayChannel(ch, state.visibleItems) },
+                                modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) scope.launch { vm.onFocusChannel(ch) } },
                             )
                         }
                     }
@@ -329,14 +328,14 @@ private fun <T : com.saile.sxtream.core.model.MediaItem> TvCatalogScaffold(
             CompositionLocalProvider(LocalBringIntoViewSpec provides CenterLockedBringIntoViewSpec) {
                 if (layoutMode == ViewMode.GRID) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 152.dp),
+                        columns = GridCells.Adaptive(minSize = 132.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight().dpadRepeatThrottle().focusRestorer(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(vertical = 8.dp),
                     ) {
                         items(items, key = { it.key }) { item ->
-                            TvMediaCard(item = item, onClick = { onItemClick(item) })
+                            TvMediaCard(item = item, modifier = Modifier.fillMaxWidth(), onClick = { onItemClick(item) })
                         }
                     }
                 } else {

@@ -66,7 +66,7 @@ fun TvPlayerScreen(
     // Sem foco no Box raiz, CH+/CH−, números e Menu não chegam ao onPreviewKeyEvent.
     // Pede o foco ao abrir e sempre que overlay e diálogo fecham (os botões deles somem).
     LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, ui.locked == null) {
-        if (!ui.trackDialogOpen) runCatching { rootFocus.requestFocus() }
+        if (!ui.trackDialogOpen && !ui.overlayVisible) runCatching { rootFocus.requestFocus() }
     }
 
     // Auto-ocultar overlay após 5s durante reprodução
@@ -129,7 +129,8 @@ fun TvPlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(rootFocus)
-            .focusable()
+            // Com botões na tela o fundo não recebe foco: senão Voltar só levaria o foco do botão para ele.
+            .focusable(enabled = !ui.overlayVisible)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
@@ -246,6 +247,7 @@ fun TvPlayerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvButton(
                             label = "Tentar novamente",
+                            modifier = Modifier.initialFocus(),
                             primary = true,
                             onClick = { ui.request?.let { media3.load(it); media3.play() } },
                         )
@@ -320,6 +322,7 @@ fun TvPlayerScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvButton(
                         label = if (pState.status == PlayerStatus.PAUSED) "Continuar" else "Pausar",
+                        modifier = Modifier.initialFocus(),
                         primary = true,
                         onClick = vm::togglePlayPause,
                     )
@@ -345,55 +348,43 @@ fun TvPlayerScreen(
 
         // Diálogo de faixas de áudio e legendas
         if (ui.trackDialogOpen) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(SlatePalette.Slate900.copy(alpha = 0.88f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 540.dp)
-                        .fillMaxWidth()
-                        .background(SlatePalette.Slate800, RoundedCornerShape(16.dp))
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("Áudio e Legendas", color = SlatePalette.Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            TvDialog(onDismiss = vm::closeTrackDialog, maxWidth = 540.dp) {
+                Text("Áudio e Legendas", color = SlatePalette.Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
-                    Text("Faixas de áudio", color = SlatePalette.Slate100, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    if (pState.audioTracks.isEmpty()) {
-                        Text("Apenas faixa padrão disponível.", color = SlatePalette.Slate500, fontSize = 13.sp)
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pState.audioTracks.forEach { t ->
-                                TvButton(
-                                    label = t.label,
-                                    selected = t.selected,
-                                    onClick = { vm.selectAudioTrack(t.id) },
-                                )
-                            }
-                        }
-                    }
-
-                    Text("Legendas", color = SlatePalette.Slate100, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Faixas de áudio", color = SlatePalette.Slate100, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                if (pState.audioTracks.isEmpty()) {
+                    Text("Apenas faixa padrão disponível.", color = SlatePalette.Slate500, fontSize = 13.sp)
+                } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvButton(
-                            label = "Desligada",
-                            selected = pState.subtitleTracks.none { it.selected },
-                            onClick = { vm.selectSubtitleTrack(null) },
-                        )
-                        pState.subtitleTracks.forEach { t ->
+                        pState.audioTracks.forEach { t ->
                             TvButton(
                                 label = t.label,
                                 selected = t.selected,
-                                onClick = { vm.selectSubtitleTrack(t.id) },
+                                onClick = { vm.selectAudioTrack(t.id) },
                             )
                         }
                     }
+                }
 
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        TvButton(label = "Fechar", primary = true, onClick = vm::closeTrackDialog)
+                Text("Legendas", color = SlatePalette.Slate100, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TvButton(
+                        label = "Desligada",
+                        selected = pState.subtitleTracks.none { it.selected },
+                        onClick = { vm.selectSubtitleTrack(null) },
+                    )
+                    pState.subtitleTracks.forEach { t ->
+                        TvButton(
+                            label = t.label,
+                            selected = t.selected,
+                            onClick = { vm.selectSubtitleTrack(t.id) },
+                        )
                     }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    TvButton(label = "Fechar", primary = true, modifier = Modifier.initialFocus(), onClick = vm::closeTrackDialog)
                 }
             }
         }

@@ -6,20 +6,32 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -27,13 +39,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.LocalContentColor as LocalTvContentColor
 import androidx.tv.material3.Surface
 import coil3.compose.AsyncImage
 import com.saile.sxtream.ui.design.SlatePalette
@@ -103,7 +119,71 @@ fun TvCardSurface(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {
-        content()
+        MaterialContentColor(content)
+    }
+}
+
+/**
+ * A Surface do Material de TV publica a cor do conteúdo só para o Text do próprio Material de TV.
+ * As telas usam o Text do Material comum, que sem isto cai no preto padrão sobre o fundo escuro.
+ */
+@Composable
+private fun MaterialContentColor(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalContentColor provides LocalTvContentColor.current, content = content)
+}
+
+/**
+ * Foco ao entrar na tela: sem ele, o primeiro toque do controle só acende um item e parece ignorado.
+ * Pede uma vez, quando o item aparece ou passa a ser o escolhido.
+ */
+fun Modifier.initialFocus(enabled: Boolean = true): Modifier = composed {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            withFrameNanos { }
+            runCatching { requester.requestFocus() }
+        }
+    }
+    focusRequester(requester)
+}
+
+/**
+ * Em campo de uma linha, Cima e Baixo trocam de item. Controle de TV box que se apresenta como teclado
+ * mandaria essas teclas para o cursor e o foco ficaria preso no campo.
+ */
+fun Modifier.verticalKeysLeaveField(): Modifier = composed {
+    val focus = LocalFocusManager.current
+    onPreviewKeyEvent { event ->
+        val direction = when (event.key) {
+            Key.DirectionUp -> FocusDirection.Up
+            Key.DirectionDown -> FocusDirection.Down
+            else -> return@onPreviewKeyEvent false
+        }
+        if (event.type == KeyEventType.KeyDown) focus.moveFocus(direction)
+        true
+    }
+}
+
+/** Janela própria: o controle não alcança o que está atrás e Voltar fecha só o diálogo. */
+@Composable
+internal fun TvDialog(
+    onDismiss: () -> Unit,
+    maxWidth: Dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = maxWidth)
+                .fillMaxWidth()
+                .background(SlatePalette.Slate800, RoundedCornerShape(16.dp))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content,
+        )
     }
 }
 
@@ -144,14 +224,16 @@ fun TvButton(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
     ) {
-        Box(modifier = Modifier.padding(padding), contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        MaterialContentColor {
+            Box(modifier = Modifier.padding(padding), contentAlignment = Alignment.Center) {
+                Text(
+                    text = label,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

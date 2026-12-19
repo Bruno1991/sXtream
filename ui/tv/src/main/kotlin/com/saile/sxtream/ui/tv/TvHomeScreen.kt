@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -293,14 +294,14 @@ internal fun TvShelfTitle(text: String) {
 internal fun TvMediaCard(
     item: MediaItem,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.width(152.dp),
 ) {
     TvCardSurface(onClick = onClick, modifier = modifier) {
-        Column(modifier = Modifier.width(152.dp).padding(10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             MediaPosterImage(
                 url = item.iconUrl,
                 title = item.title,
-                modifier = Modifier.fillMaxWidth().height(180.dp),
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.73f),
             )
             Spacer(Modifier.height(8.dp))
             Text(

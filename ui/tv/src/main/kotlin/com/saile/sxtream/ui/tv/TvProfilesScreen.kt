@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +84,7 @@ fun TvProfilesScreen(
                                 if (vm.selectProfile(profile.id)) onProfileSelected()
                             }
                         },
+                        modifier = Modifier.initialFocus(profile.id == state.activeProfile.id),
                         selected = profile.id == state.activeProfile.id,
                         containerColor = SlatePalette.Slate800,
                     ) {
@@ -172,92 +172,79 @@ fun TvProfilesScreen(
 
         // Modal de criação / edição de perfil
         if (state.creatingNew || state.editingProfile != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(SlatePalette.Slate900.copy(alpha = 0.88f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 640.dp)
-                        .fillMaxWidth()
-                        .background(SlatePalette.Slate800, RoundedCornerShape(16.dp))
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = if (state.editingProfile != null) "Editar perfil" else "Novo perfil",
-                        color = SlatePalette.Slate50,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    TvTextField(
-                        value = state.formName,
-                        onValueChange = vm::onFormNameChange,
-                        label = "Nome do perfil",
-                    )
-                    Text(
-                        text = "Escolha o avatar",
-                        color = SlatePalette.Slate100,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(AvatarId.entries, key = { it.name }) { avatar ->
-                            TvCardSurface(
-                                onClick = { vm.onFormAvatarChange(avatar) },
-                                selected = state.formAvatar == avatar,
-                            ) {
-                                AvatarImage(
-                                    avatar = avatar,
-                                    contentDescription = avatar.name,
-                                    modifier = Modifier.padding(6.dp).size(68.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    val editing = state.editingProfile
-                    if (editing == null || editing.id != Profile.MAIN_ID) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            TvDialog(onDismiss = vm::cancelForm, maxWidth = 640.dp) {
+                Text(
+                    text = if (state.editingProfile != null) "Editar perfil" else "Novo perfil",
+                    color = SlatePalette.Slate50,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                TvTextField(
+                    value = state.formName,
+                    onValueChange = vm::onFormNameChange,
+                    label = "Nome do perfil",
+                    modifier = Modifier.initialFocus(),
+                )
+                Text(
+                    text = "Escolha o avatar",
+                    color = SlatePalette.Slate100,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(AvatarId.entries, key = { it.name }) { avatar ->
+                        TvCardSurface(
+                            onClick = { vm.onFormAvatarChange(avatar) },
+                            selected = state.formAvatar == avatar,
                         ) {
-                            TvButton(
-                                label = if (state.formKids) "Perfil infantil: SIM" else "Perfil infantil: NÃO",
-                                selected = state.formKids,
-                                onClick = { vm.onFormKidsChange(!state.formKids) },
-                            )
-                            Text(
-                                text = "Exibe apenas conteúdo infantil e bloqueia adulto.",
-                                color = SlatePalette.Slate100,
-                                fontSize = 13.sp,
+                            AvatarImage(
+                                avatar = avatar,
+                                contentDescription = avatar.name,
+                                modifier = Modifier.padding(6.dp).size(68.dp),
                             )
                         }
                     }
+                }
 
-                    state.error?.let { err ->
-                        Text(text = err, color = SlatePalette.Danger, fontSize = 14.sp)
-                    }
-
+                val editing = state.editingProfile
+                if (editing == null || editing.id != Profile.MAIN_ID) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (editing != null && editing.id != Profile.MAIN_ID) {
-                            TvButton(
-                                label = "Excluir perfil",
-                                danger = true,
-                                onClick = { vm.deleteProfile(editing.id) },
-                            )
-                        } else {
-                            Spacer(Modifier.width(1.dp))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvButton(label = "Cancelar", onClick = vm::cancelForm)
-                            TvButton(label = "Salvar", primary = true, onClick = { vm.saveForm() })
-                        }
+                        TvButton(
+                            label = if (state.formKids) "Perfil infantil: SIM" else "Perfil infantil: NÃO",
+                            selected = state.formKids,
+                            onClick = { vm.onFormKidsChange(!state.formKids) },
+                        )
+                        Text(
+                            text = "Exibe apenas conteúdo infantil e bloqueia adulto.",
+                            color = SlatePalette.Slate100,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+
+                state.error?.let { err ->
+                    Text(text = err, color = SlatePalette.Danger, fontSize = 14.sp)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    if (editing != null && editing.id != Profile.MAIN_ID) {
+                        TvButton(
+                            label = "Excluir perfil",
+                            danger = true,
+                            onClick = { vm.deleteProfile(editing.id) },
+                        )
+                    } else {
+                        Spacer(Modifier.width(1.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(label = "Cancelar", onClick = vm::cancelForm)
+                        TvButton(label = "Salvar", primary = true, onClick = { vm.saveForm() })
                     }
                 }
             }
@@ -274,33 +261,20 @@ internal fun TvPinDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SlatePalette.Slate900.copy(alpha = 0.88f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth()
-                .background(SlatePalette.Slate800, RoundedCornerShape(16.dp))
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(text = title, color = SlatePalette.Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            TvTextField(
-                value = pin,
-                onValueChange = onPinChange,
-                label = "PIN (4 a 8 dígitos)",
-                isPassword = true,
-            )
-            error?.let { Text(text = it, color = SlatePalette.Danger, fontSize = 14.sp) }
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TvButton(label = "Cancelar", onClick = onDismiss)
-                Spacer(Modifier.width(10.dp))
-                TvButton(label = "Confirmar", primary = true, onClick = onConfirm)
-            }
+    TvDialog(onDismiss = onDismiss, maxWidth = 420.dp) {
+        Text(text = title, color = SlatePalette.Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        TvTextField(
+            value = pin,
+            onValueChange = onPinChange,
+            label = "PIN (4 a 8 dígitos)",
+            modifier = Modifier.initialFocus(),
+            isPassword = true,
+        )
+        error?.let { Text(text = it, color = SlatePalette.Danger, fontSize = 14.sp) }
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            TvButton(label = "Cancelar", onClick = onDismiss)
+            Spacer(Modifier.width(10.dp))
+            TvButton(label = "Confirmar", primary = true, onClick = onConfirm)
         }
     }
 }

@@ -246,7 +246,7 @@ private fun TvMainShell(
                         selected = item == section,
                         primary = item == section,
                         onClick = { onSelectSection(item) },
-                        modifier = Modifier.width(156.dp),
+                        modifier = Modifier.width(156.dp).initialFocus(item == section),
                     )
                 }
             }

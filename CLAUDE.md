@@ -46,6 +46,9 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **FTS4 no Android API 23:** escolhido no SQLDelight (ADR 0002) porque Android 6–8 em TV Boxes nem sempre trazem FTS5 compilado no SQLite nativo.
 - **Avatares em Compose Resources:** os 9 PNGs em `ui/design/src/commonMain/composeResources/drawable/` usam `snake_case` (`avatar_*.png`) e correspondem ao enum `AvatarId` em `core/model` (`AvatarImage` em `ui/design`).
 - **Foco D-pad na TV:** `CenterLockedBringIntoViewSpec` + `dpadRepeatThrottle` (~100 ms) + `focusRestorer()` em `ui/tv/TvFocus.kt` garantem rolagem centralizada subindo/descendo sem saltos em TV Box e Fire Stick.
+- **Cor do texto na TV:** a `Surface` de `androidx.tv.material3` só informa a cor ao `Text` do próprio pacote; com o `Text` do Material comum sai preto no escuro. `TvButton` e `TvCardSurface` já fazem a ponte: use-os.
+- **Foco na TV:** toda tela nova põe `Modifier.initialFocus()` no item principal (senão o primeiro OK só acende um item), diálogo é `TvDialog` (camada por cima deixa o controle passear atrás) e campo de texto é `TvTextField` (Cima/Baixo saem do campo). Área de fundo focável atrás de botões faz Voltar parar nela.
+- **Testar a TV no emulador de celular:** o app escolhe a interface de TV quando falta o recurso `touchscreen`. Com `adb root`, montar por cima de `/vendor/etc/permissions` uma cópia sem essas linhas (`mount -o bind`), depois `stop; start`.
 - **Catálogo permanente:** abre sempre do banco, sem validade; após 6 h confere o painel em segundo plano
   (`SXtreamSession.refreshInBackground`) e `CatalogStore.syncMediaItems` grava só a diferença. O protocolo Xtream não
   tem consulta incremental: a lista é baixada inteira, por isso a conferência automática não roda em rede tarifada.

@@ -98,14 +98,15 @@ fun TvDetailsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (movie != null) {
                         if (state.resumeMs > 0L) {
-                            TvButton(label = "Retomar", primary = true, onClick = { onPlayMovie(movie, state.resumeMs) })
+                            TvButton(label = "Retomar", primary = true, modifier = Modifier.initialFocus(), onClick = { onPlayMovie(movie, state.resumeMs) })
                             TvButton(label = "Do início", onClick = { onPlayMovie(movie, 0L) })
                         } else {
-                            TvButton(label = "Assistir", primary = true, onClick = { onPlayMovie(movie, 0L) })
+                            TvButton(label = "Assistir", primary = true, modifier = Modifier.initialFocus(), onClick = { onPlayMovie(movie, 0L) })
                         }
                     }
                     TvButton(
                         label = if (state.isFavorite) "Remover favorito" else "Favoritar",
+                        modifier = Modifier.initialFocus(series != null),
                         selected = state.isFavorite,
                         onClick = vm::toggleFavorite,
                     )

@@ -157,7 +157,7 @@ fun AdaptiveMediaCard(
     locked: Boolean = false,
 ) {
     val live = kind == MediaKind.LIVE
-    Column(modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !locked, onClick = onClick)) {
+    Column(modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
         Box {
             AdaptivePoster(
                 url = iconUrl,

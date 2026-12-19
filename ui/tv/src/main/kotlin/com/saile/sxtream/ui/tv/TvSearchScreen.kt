@@ -65,14 +65,14 @@ fun TvSearchScreen(
         } else {
             CompositionLocalProvider(LocalBringIntoViewSpec provides CenterLockedBringIntoViewSpec) {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 152.dp),
+                    columns = GridCells.Adaptive(minSize = 132.dp),
                     modifier = Modifier.weight(1f).dpadRepeatThrottle().focusRestorer(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
                     items(state.visibleResults, key = { it.key }) { item: MediaItem ->
-                        TvMediaCard(item = item, onClick = {
+                        TvMediaCard(item = item, modifier = Modifier.fillMaxWidth(), onClick = {
                             when (item) {
                                 is LiveChannel -> onOpenLive(item)
                                 is Movie -> onOpenMovie(item)
