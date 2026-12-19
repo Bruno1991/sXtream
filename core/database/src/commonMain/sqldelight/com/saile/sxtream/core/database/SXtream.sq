@@ -155,6 +155,9 @@ SELECT * FROM favorite_entity WHERE profile_id = ? ORDER BY added_at_millis DESC
 deleteFavorite:
 DELETE FROM favorite_entity WHERE profile_id = ? AND item_key = ?;
 
+deleteFavoritesByProfile:
+DELETE FROM favorite_entity WHERE profile_id = ?;
+
 upsertProgress:
 INSERT OR REPLACE INTO progress_entity(profile_id, item_key, kind, item_id, title, icon_url, episode_json, position_ms, duration_ms, completed, updated_at_millis)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -173,9 +176,18 @@ VALUES (?, ?, ?, ?, ?);
 selectEpgForChannel:
 SELECT * FROM epg_entity WHERE channel_id = ? AND end_millis >= ? ORDER BY start_millis ASC LIMIT ?;
 
+deleteEpgEndedBefore:
+DELETE FROM epg_entity WHERE end_millis < ?;
+
+deleteAllEpg:
+DELETE FROM epg_entity;
+
 -- Cache meta
 upsertCacheMeta:
 INSERT OR REPLACE INTO cache_meta(cache_key, updated_at_millis) VALUES (?, ?);
 
 selectCacheMeta:
 SELECT updated_at_millis FROM cache_meta WHERE cache_key = ?;
+
+deleteAllCacheMeta:
+DELETE FROM cache_meta;

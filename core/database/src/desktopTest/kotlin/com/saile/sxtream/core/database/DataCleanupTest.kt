@@ -1,0 +1,54 @@
+package com.saile.sxtream.core.database
+
+import com.saile.sxtream.core.model.AvatarId
+import com.saile.sxtream.core.model.EpgEntry
+import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.MediaKind
+import com.saile.sxtream.core.model.PlaybackProgress
+import com.saile.sxtream.core.model.Profile
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class DataCleanupTest {
+    private val db = createDatabase(DatabaseDriverFactory().createDriver())
+    private val catalog = CatalogStore(db)
+    private val user = UserDataStore(db)
+
+    @Test
+    fun `trocar de conta apaga EPG e marcas de cache da conta anterior`() {
+        user.saveEpgEntries(listOf(EpgEntry(channelId = "101", title = "Jornal", startMillis = 1_000, endMillis = 2_000)))
+        user.setCacheUpdatedAt("catalog:LIVE", 123L)
+
+        catalog.clearAll()
+
+        assertEquals(0, user.getEpgForChannel("101", fromMillis = 0L).size)
+        assertNull(user.getCacheUpdatedAt("catalog:LIVE"))
+    }
+
+    @Test
+    fun `apagar perfil apaga favoritos e progresso dele`() {
+        val kid = Profile(id = "kid", name = "Kid", avatar = AvatarId.entries.first(), kids = true)
+        user.upsertProfile(kid)
+        user.upsertFavorite(Favorite("kid", "live:1", MediaKind.LIVE, "1", "Canal", "", 1L))
+        user.saveProgress(
+            PlaybackProgress("kid", "vod:9", MediaKind.VOD, "9", "Filme", "", null, 10_000L, 60_000L, false, 1L),
+        )
+
+        user.deleteProfile("kid")
+
+        assertEquals(0, user.getFavorites("kid").size)
+        assertEquals(0, user.getProgress("kid").size)
+    }
+
+    @Test
+    fun `EPG antigo é podado ao gravar programação nova`() {
+        val day = 86_400_000L
+        user.saveEpgEntries(listOf(EpgEntry(channelId = "101", title = "Antigo", startMillis = 0, endMillis = 1_000)))
+        user.saveEpgEntries(
+            listOf(EpgEntry(channelId = "101", title = "Novo", startMillis = 3 * day, endMillis = 3 * day + 1_000)),
+            nowMillis = 3 * day,
+        )
+        assertEquals(listOf("Novo"), user.getEpgForChannel("101", fromMillis = 0L).map { it.title })
+    }
+}

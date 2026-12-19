@@ -55,7 +55,11 @@ class UserDataStore(
 
     fun deleteProfile(profileId: String) {
         if (profileId == Profile.MAIN_ID) return
-        q.deleteProfile(profileId)
+        q.transaction {
+            q.deleteFavoritesByProfile(profileId)
+            q.deleteProgressByProfile(profileId)
+            q.deleteProfile(profileId)
+        }
     }
 
     // ---------- Favoritos ----------
@@ -113,13 +117,7 @@ class UserDataStore(
     fun isFavorite(profileId: String, itemKey: String): Boolean =
         getFavorites(profileId).any { it.itemKey == itemKey }
 
-    fun clearFavorites(profileId: String) {
-        q.transaction {
-            for (fav in getFavorites(profileId)) {
-                q.deleteFavorite(profileId, fav.itemKey)
-            }
-        }
-    }
+    fun clearFavorites(profileId: String) = q.deleteFavoritesByProfile(profileId)
 
     // ---------- Progresso / Continuar assistindo ----------
 
@@ -157,9 +155,11 @@ class UserDataStore(
 
     // ---------- EPG ----------
 
-    fun saveEpgEntries(entries: List<EpgEntry>) {
+    /** Com [nowMillis], apaga programas que terminaram há mais de um dia (a tabela não cresce sem limite). */
+    fun saveEpgEntries(entries: List<EpgEntry>, nowMillis: Long? = null) {
         if (entries.isEmpty()) return
         q.transaction {
+            if (nowMillis != null) q.deleteEpgEndedBefore(nowMillis - EPG_RETENTION_MS)
             for (e in entries) {
                 q.upsertEpg(
                     channel_id = e.channelId,
@@ -210,4 +210,8 @@ class UserDataStore(
         completed = r.completed != 0L,
         updatedAtMillis = r.updated_at_millis,
     )
+
+    private companion object {
+        const val EPG_RETENTION_MS = 24L * 3_600_000L
+    }
 }

@@ -356,7 +356,7 @@ class SXtreamSession(
         val acc = _account.value ?: return emptyList<EpgEntry>() to EpgNowNext()
         val res = client.shortEpg(acc, channel.id, limit = 4)
         if (res is AppResult.Ok && res.value.isNotEmpty()) {
-            userData.saveEpgEntries(res.value)
+            userData.saveEpgEntries(res.value, nowMillis = clock.nowEpochMillis())
             return res.value to epgNowNext(res.value, now)
         }
         return emptyList<EpgEntry>() to EpgNowNext()

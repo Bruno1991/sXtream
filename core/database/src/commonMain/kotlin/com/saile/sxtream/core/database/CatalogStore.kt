@@ -150,6 +150,9 @@ class CatalogStore(
                 q.deleteMediaByKind(kind.name)
                 q.deleteFtsByKind(kind.name)
             }
+            // EPG e marcas de cache são da conta anterior (ids de canal se repetem entre painéis).
+            q.deleteAllEpg()
+            q.deleteAllCacheMeta()
         }
     }
 
