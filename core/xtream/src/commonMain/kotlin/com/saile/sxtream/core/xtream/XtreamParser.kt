@@ -1,5 +1,6 @@
 package com.saile.sxtream.core.xtream
 
+import com.saile.sxtream.core.common.looksAdult
 import com.saile.sxtream.core.model.AccountInfo
 import com.saile.sxtream.core.model.AccountStatus
 import com.saile.sxtream.core.model.Category
@@ -20,7 +21,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Base64
 
-private val ADULT_HINT_RE = Regex("""\b(adulto?s?|xxx|\+18|18\+|porn[oô]?|sexo?|er[oó]tic|onlyfans|playboy|sexy\s*hot)\b""", RegexOption.IGNORE_CASE)
 private val NULL_LITERAL_RE = Regex("""^(?:null|undefined|none)$""", RegexOption.IGNORE_CASE)
 
 /** Parser defensivo para respostas de painéis Xtream (XUI, Xtream UI e clones). */
@@ -90,7 +90,7 @@ object XtreamParser {
                 rawName = rawName,
                 title = cleanCategoryTitle(rawName),
                 parentId = idStr(obj["parent_id"]),
-                adult = intVal(obj["is_adult"]) == 1 || ADULT_HINT_RE.containsMatchIn(rawName),
+                adult = intVal(obj["is_adult"]) == 1 || looksAdult(rawName),
             )
         }
         return out
@@ -116,7 +116,7 @@ object XtreamParser {
                 title = title,
                 categoryIds = cats,
                 iconUrl = imageUrl(obj["stream_icon"]),
-                adult = intVal(obj["is_adult"]) == 1 || cats.any { it in adultCategoryIds } || ADULT_HINT_RE.containsMatchIn(rawName),
+                adult = intVal(obj["is_adult"]) == 1 || cats.any { it in adultCategoryIds } || looksAdult(rawName),
                 addedMillis = toMillis(obj["added"]) ?: 0L,
                 num = intVal(obj["num"]),
                 searchText = "${searchKey(title)} ${searchKey(rawName)}".trim(),
@@ -147,7 +147,7 @@ object XtreamParser {
                 title = title,
                 categoryIds = cats,
                 iconUrl = imageUrl(obj["stream_icon"]),
-                adult = intVal(obj["is_adult"]) == 1 || cats.any { it in adultCategoryIds } || ADULT_HINT_RE.containsMatchIn(rawName),
+                adult = intVal(obj["is_adult"]) == 1 || cats.any { it in adultCategoryIds } || looksAdult(rawName),
                 addedMillis = toMillis(obj["added"]) ?: 0L,
                 num = intVal(obj["num"]),
                 searchText = "${searchKey(title)} ${searchKey(rawName)}".trim(),
@@ -199,7 +199,7 @@ object XtreamParser {
                 title = title,
                 categoryIds = cats,
                 iconUrl = imageUrl(obj["cover"]),
-                adult = intVal(obj["is_adult"]) == 1 || cats.any { it in adultCategoryIds } || ADULT_HINT_RE.containsMatchIn(rawName),
+                adult = intVal(obj["is_adult"]) == 1 || cats.any { it in adultCategoryIds } || looksAdult(rawName),
                 addedMillis = toMillis(obj["last_modified"]) ?: 0L,
                 num = intVal(obj["num"]),
                 searchText = "${searchKey(title)} ${searchKey(rawName)}".trim(),

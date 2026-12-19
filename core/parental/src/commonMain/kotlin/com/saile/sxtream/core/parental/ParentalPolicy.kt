@@ -2,23 +2,16 @@ package com.saile.sxtream.core.parental
 
 import com.saile.sxtream.core.common.AppClock
 import com.saile.sxtream.core.common.SystemAppClock
+import com.saile.sxtream.core.common.foldAccents
+import com.saile.sxtream.core.common.looksAdult
 import com.saile.sxtream.core.model.Category
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.Profile
-import java.text.Normalizer
 
-private val COMBINING = Regex("""\p{InCombiningDiacriticalMarks}+""")
-private val ADULT_RE = Regex(
-    """\b(adulto?s?|xxx|\+18|18\+|porn[oô]?|sexo?|er[oó]tic|onlyfans|playboy|sexy\s*hot|hentai)\b""",
-    RegexOption.IGNORE_CASE,
-)
 private val KIDS_RE = Regex(
     """\b(infantil|infantis|kids?|criancas?|disney|pixar|nickelodeon|nick\s*jr|gloob|boomerang|dreamworks|tooncast|baby\s*tv|animes?|animacao|animacoes|desenhos?|cartoon|discovery\s*kids)\b""",
     RegexOption.IGNORE_CASE,
 )
-
-private fun normalize(text: String): String =
-    COMBINING.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase()
 
 data class ParentalConfig(
     val enabled: Boolean = false,
@@ -36,12 +29,12 @@ class ParentalPolicy(
 ) {
     private var unlockedUntilMonotonic = 0L
 
-    fun isAdultText(text: String): Boolean = ADULT_RE.containsMatchIn(normalize(text))
+    fun isAdultText(text: String): Boolean = looksAdult(text)
 
     /** Perfil infantil: permite apenas categorias infantis e NUNCA permite adulto. */
     fun isKidsCategory(category: Category): Boolean {
         if (category.adult || isAdultText(category.rawName) || isAdultText(category.title)) return false
-        return KIDS_RE.containsMatchIn(normalize("${category.rawName} ${category.title}"))
+        return KIDS_RE.containsMatchIn(foldAccents("${category.rawName} ${category.title}"))
     }
 
     fun unlock(minutes: Int) {
