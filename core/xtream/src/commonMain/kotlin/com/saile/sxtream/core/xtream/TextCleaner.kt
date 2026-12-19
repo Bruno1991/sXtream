@@ -14,7 +14,12 @@ private val HTML_ENTITIES = mapOf(
 )
 
 private val NUMERIC_ENTITY = Regex("""&#(\d+);""")
-private val COUNTRY_PREFIX = Regex("""^(?:\[?[A-Z]{2,3}\]?\s*[:|\-–—]\s*)+""", RegexOption.IGNORE_CASE)
+// Só códigos de país/região conhecidos e em maiúsculas: "TNT - Séries" e "HBO - Max" são marcas, não país.
+private const val COUNTRY_CODES =
+    "BR|PT|US|USA|UK|GB|ES|FR|IT|DE|AR|MX|CA|CL|CO|PE|UY|PY|VE|AO|ANG|MZ|LAT|LATAM|EN|NL|TR|AU|IN|JP|KR|INT"
+private val COUNTRY_PREFIX = Regex(
+    """^(?:\[(?:$COUNTRY_CODES)\]\s*[:|\-–—]?\s*|(?:$COUNTRY_CODES)\s*[:|\-–—]\s*)+""",
+)
 private val QUALITY_BADGE = Regex("""[\[\(]?\b(?:4K|UHD|2160P|FHD|1080P|HD|720P|SD|H\.?265|HEVC|H\.?264)\b[\]\)]?""", RegexOption.IGNORE_CASE)
 private val YEAR_PARENS = Regex("""[\(\[](\d{4})[\)\]]""")
 private val SEPARATOR_RE = Regex("""^[#=*_\-~•·\s]{3,}.*[#=*_\-~•·\s]{3,}$|^[#=*_\-~]{4,}$""")
@@ -22,6 +27,12 @@ private val COMBINING_MARKS = Regex("""\p{InCombiningDiacriticalMarks}+""")
 private val NON_ALNUM = Regex("""[^a-z0-9]+""")
 private val MULTI_SPACE = Regex("""\s+""")
 private val NATURAL_CHUNK = Regex("""(\d+|\D+)""")
+private val QUALITY_4K = Regex("""\b(4K|UHD|2160P)\b""")
+private val QUALITY_FHD = Regex("""\b(FHD|1080P)\b""")
+private val QUALITY_HD = Regex("""\b(HD|720P)\b""")
+private val QUALITY_SD = Regex("""\bSD\b""")
+private val CATEGORY_EDGES = Regex("""^[•·\-|:\s]+|[•·\-|:\s]+$""")
+private val TRAILING_SEPARATORS = Regex("""[\|\-–—:\s]+$""")
 
 /** Corrige entidades HTML, espaços e mojibake comum de painéis PHP (UTF-8 lido como Latin-1). */
 fun cleanText(raw: String?): String {
@@ -65,10 +76,10 @@ fun isSeparatorName(raw: String): Boolean {
 fun qualityOf(raw: String): Quality {
     val upper = raw.uppercase()
     return when {
-        Regex("""\b(4K|UHD|2160P)\b""").containsMatchIn(upper) -> Quality.UHD_4K
-        Regex("""\b(FHD|1080P)\b""").containsMatchIn(upper) -> Quality.FHD
-        Regex("""\b(HD|720P)\b""").containsMatchIn(upper) -> Quality.HD
-        Regex("""\bSD\b""").containsMatchIn(upper) -> Quality.SD
+        QUALITY_4K.containsMatchIn(upper) -> Quality.UHD_4K
+        QUALITY_FHD.containsMatchIn(upper) -> Quality.FHD
+        QUALITY_HD.containsMatchIn(upper) -> Quality.HD
+        QUALITY_SD.containsMatchIn(upper) -> Quality.SD
         else -> Quality.NONE
     }
 }
@@ -82,7 +93,7 @@ fun extractYear(raw: String): String {
 fun cleanCategoryTitle(raw: String): String {
     val cleaned = cleanText(raw)
         .replace(COUNTRY_PREFIX, "")
-        .replace(Regex("""^[•·\-|:\s]+|[•·\-|:\s]+$"""), "")
+        .replace(CATEGORY_EDGES, "")
         .replace(MULTI_SPACE, " ")
         .trim()
     return cleaned.ifEmpty { cleanText(raw) }
@@ -92,7 +103,7 @@ fun cleanChannelTitle(raw: String): String {
     val cleaned = cleanText(raw)
         .replace(COUNTRY_PREFIX, "")
         .replace(QUALITY_BADGE, "")
-        .replace(Regex("""[\|\-–—:\s]+$"""), "")
+        .replace(TRAILING_SEPARATORS, "")
         .replace(MULTI_SPACE, " ")
         .trim()
     return cleaned.ifEmpty { cleanText(raw) }
@@ -103,7 +114,7 @@ fun cleanMediaTitle(raw: String): String {
         .replace(COUNTRY_PREFIX, "")
         .replace(QUALITY_BADGE, "")
         .replace(YEAR_PARENS, "")
-        .replace(Regex("""[\|\-–—:\s]+$"""), "")
+        .replace(TRAILING_SEPARATORS, "")
         .replace(MULTI_SPACE, " ")
         .trim()
     return cleaned.ifEmpty { cleanText(raw) }
