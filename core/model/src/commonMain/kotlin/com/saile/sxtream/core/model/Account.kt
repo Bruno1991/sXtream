@@ -25,6 +25,9 @@ data class Account(
 ) {
     val effectiveUserAgent: String
         get() = userAgent.trim().ifEmpty { UserAgentPreset.DEFAULT_UA }
+
+    /** Nunca expõe a senha (logs, mensagens de erro, interpolação acidental). */
+    override fun toString(): String = "Account(server=$server, username=$username, password=***)"
 }
 
 @Serializable
