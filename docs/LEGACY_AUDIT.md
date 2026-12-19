@@ -9,16 +9,16 @@ Evidência padrão: `git grep -w` em `.kt/.kts/.sq/.xml` fora de `build/`. Não 
 ProGuard (sem minify).
 
 ## Lote 1 (Risco Baixo): imports e placeholders
-- [ ] `core/sync-lan/.../LanSyncEngine.kt:11,14`: imports `Job` e `delay` não usados. Remover.
-- [ ] `ui/tv/.../TvHomeScreen.kt:6,22`: imports `background` e `RoundedCornerShape` não usados. Remover e confirmar compilando.
-- [ ] 10 marcadores de Fase 0 em `core/*` (`DatabaseModule`, `EpgModule`, `ModelModule`, `ParentalModule`, `PlayerModule`, `SecurityModule`, `SyncLanModule`, `SyncModelModule`, `UpdateModule`, `XtreamModule`): 0 referências. Remover.
-- [ ] 11 marcadores `feature/*/…/*Feature.kt`: 0 referências. Remover.
+- [x] `core/sync-lan/.../LanSyncEngine.kt:11,14`: imports `Job` e `delay` não usados. Remover.
+- [x] `ui/tv/.../TvHomeScreen.kt:6,22`: imports `background` e `RoundedCornerShape` não usados. Remover e confirmar compilando.
+- [x] 10 marcadores de Fase 0 em `core/*` (`DatabaseModule`, `EpgModule`, `ModelModule`, `ParentalModule`, `PlayerModule`, `SecurityModule`, `SyncLanModule`, `SyncModelModule`, `UpdateModule`, `XtreamModule`): 0 referências. Remover.
+- [x] 11 marcadores `feature/*/…/*Feature.kt`: 0 referências. Remover.
 
 ## Lote 2 (Risco Baixo/Médio): sem referência
-- [ ] `core/common/.../DispatcherProvider.kt`: 0 usos. Remover, ou injetar e usar para corrigir B3 (decisão junto com o bug).
-- [ ] `core/security/.../SecretVault.kt:11` `InMemorySecretVault`: 0 usos fora do arquivo. Mover para fixture de teste.
+- [ ] `core/common/.../DispatcherProvider.kt`: 0 usos (B3 foi corrigido com um `CoroutineDispatcher` injetável na sessão). Remover.
+- [ ] ~~`InMemorySecretVault`~~: **manter** (a auditoria errou: é usado nos testes de sessão e de PIN).
 - [ ] `CatalogStore.kt:139` `searchTitles`: 0 chamadas. Remover.
-- [ ] `core/common/build.gradle.kts:8` `kotlinx-datetime`: 0 imports. Remover.
+- [x] `core/common/build.gradle.kts:8` `kotlinx-datetime`: 0 imports. Dependência removida; fica no catálogo (a especificação prevê o uso).
 - [ ] Catálogo `gradle/libs.versions.toml`: `koin-compose` e `androidx-lifecycle-runtime-compose` sem uso. Remover.
 - [ ] `libs.ktor.client.okhttp` duplicado em `apps/android` e `apps/desktop` (já vem de `core/xtream`). Consolidar.
 - [ ] `docs/downloader.md`: texto colado de terceiro. Trocar por nota de 2 linhas.
@@ -34,8 +34,8 @@ ProGuard (sem minify).
 - [ ] `UpdateValidator.kt`: só usado em teste, mas exigido. **Manter e integrar.**
 - [ ] `GamesParser.gameState()`, `teamInitials()`: só em teste. Integrar na Home ou remover.
 - [ ] `androidx-navigation-compose`, `detekt` e `media3-session` declarados e não usados. A especificação exige os três: decidir entre usar e remover.
-- [ ] Player Desktop duplo (`VlcjPlayerController` × `DesktopHybridPlayerController` + `NativeDesktopMediaEngine`, não commitados). Decidir por ADR qual fica.
-- [ ] `scripts/` não versionado e referenciado pelo `CLAUDE.md`. Corrigir `release.ps1` (APK debug) antes de versionar.
+- [x] Player Desktop duplo: o híbrido JavaFX foi arquivado na branch local `arquivo/gemini-player-javafx`; a `main` usa só o VLCJ, como a especificação pede.
+- [x] `scripts/` versionado; `release.ps1` só publica APK assinado com a chave de release; `sync-git.ps1` removido.
 
 ## Manter (fronteira intencional)
 - Duplicação entre `ui/tv` e `ui/adaptive`: telas de TV não reaproveitam telas de toque (regra da especificação).

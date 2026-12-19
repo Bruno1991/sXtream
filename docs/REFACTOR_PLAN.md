@@ -2,13 +2,14 @@
 
 Data: 2026-12-19 | Linha de base: `verificarTudo` verde, 27 testes | Padrão: [STANDARDS.md](STANDARDS.md)
 
-**Pré-requisito:** `git status` limpo. Hoje há 8 arquivos modificados e 4 não rastreados (player JavaFX, `scripts/`,
-versão 1.0.2). Decidir antes: commitar, descartar ou reescrever.
+**Pré-requisito:** `git status` limpo (resolvido em 19/12: player JavaFX arquivado na branch
+`arquivo/gemini-player-javafx`, `scripts/` e versão 1.0.2 commitados).
 
 **Aviso:** a cobertura é baixa (27 testes, nenhum de UI ou de foco). Todo lote acima do 2 tem risco **Alto**.
 
 ## Lote 1: Tooling (sem tocar em código)
-- [ ] `.editorconfig` e `.gitattributes` conforme o STANDARDS.
+- [x] `.editorconfig` conforme o STANDARDS.
+- [ ] `.gitattributes` (entra junto com a normalização do Lote 2, que vai mexer em quase todos os arquivos).
 - [ ] ktlint e detekt (o plugin já está no catálogo com `apply false`) no `verificarTudo`, em modo relatório.
 - [ ] CI Windows rodando também `:core:player:desktopTest` e os testes de `ui/*`.
 
@@ -24,8 +25,7 @@ versão 1.0.2). Decidir antes: commitar, descartar ou reescrever.
 - [ ] `AppResult` em `parseServerInput` (`UrlParser.kt:59`), `SXtreamSession.setPin`, `PinHasher.validatePin` e `SyncCrypto.decrypt`.
 - [ ] `AppLogger` com `redact()`; registrar o motivo nos `runCatching` que hoje engolem erro.
 - [ ] Constantes nomeadas: timeouts do `LanSyncEngine`, TTL de 6 h e limites de consulta.
-- [ ] `System.currentTimeMillis()` → `AppClock` (`TvFocus.kt`, `LanSyncEngine.kt:140,144`).
-- [ ] JavaFX (se ficar) para o version catalog.
+- [ ] `System.currentTimeMillis()` → `AppClock` em `LanSyncEngine.kt` (`TvFocus.kt` já usa o horário do evento).
 
 ## Lote 5: Estrutura de arquivos (`git mv`)
 - [ ] `AppResult`/`AppError` de `AppClock.kt` para `AppResult.kt`.
@@ -40,10 +40,5 @@ versão 1.0.2). Decidir antes: commitar, descartar ou reescrever.
 - [ ] Persistência do parental: formato caseiro com `\u001F` → JSON serializável (exige migração do salvo).
 - [ ] Navegação manual × Navigation Compose com rotas tipadas (especificação): decidir por ADR.
 
-## Fora de escopo (bugs: corrigir separado, com teste vermelho primeiro)
-Detalhes em [REVISAO-2026-12-19.md](REVISAO-2026-12-19.md).
-- B1 Desktop não abre na 2ª execução (reproduzido) · B2 catálogo truncado em 5000 · B3 trabalho pesado na thread de UI
-- B4 resposta vazia apaga o cache · B5 regex de adulto · B6 perfil infantil falha aberto
-- B7/B8/B9 foco, Voltar e throttle na TV · B10–B20 demais
-- S1–S7 segurança (sync derivado da senha, tag em broadcast, DoS, APK debug na release)
-- Diff do player JavaFX (fechar sem toolkit, `pause` alternado no VLC, fallback duplo)
+## Fora de escopo (bugs)
+Detalhes em [REVISAO-2026-12-19.md](REVISAO-2026-12-19.md), seção 7 (o que foi corrigido em 19/12 e o que falta).
