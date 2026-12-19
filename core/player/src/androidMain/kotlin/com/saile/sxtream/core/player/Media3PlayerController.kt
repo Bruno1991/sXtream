@@ -226,7 +226,9 @@ class Media3PlayerController(
             if (authRetryCount < 1) {
                 authRetryCount++
                 val activeUrl = if (usingFallback && req.fallbackUrl != null) req.fallbackUrl else req.url
-                scheduleRetry(1_200L) { prepareUrl(activeUrl, req.userAgent, 0L) }
+                // Mantém a posição: um 401 no meio de um filme não pode recomeçar do zero.
+                val resumeAt = if (req.live) 0L else _state.value.positionMs.takeIf { it > 0L } ?: req.resumeMs
+                scheduleRetry(1_200L) { prepareUrl(activeUrl, req.userAgent, resumeAt) }
                 return
             }
             if (!usingFallback && !req.fallbackUrl.isNullOrBlank()) {
