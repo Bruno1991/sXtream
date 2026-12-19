@@ -44,10 +44,23 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **Avatares em Compose Resources:** os 9 PNGs em `ui/design/src/commonMain/composeResources/drawable/` usam `snake_case` (`avatar_*.png`) e correspondem ao enum `AvatarId` em `core/model` (`AvatarImage` em `ui/design`).
 - **Foco D-pad na TV:** `CenterLockedBringIntoViewSpec` + `dpadRepeatThrottle` (~100 ms) + `focusRestorer()` em `ui/tv/TvFocus.kt` garantem rolagem centralizada subindo/descendo sem saltos em TV Box e Fire Stick.
 
-## Status das fases
-- **Fase 0 (Fundação):** concluída.
-- **Fase 1 (Core):** concluída e validada (`core/model`, `core/common`, `core/xtream`, `core/database`, `core/epg`, `core/security`, `core/parental`, `core/player`, `core/update`), com revisão de segurança e testes contra `mock-xtream`.
-- **Fase 2 (TV — Compose for TV + Media3 ExoPlayer + fluxo completo):** concluída e validada (`feature/*` ViewModels, `Media3PlayerController` com fallback TS/HLS e retry 401/403, Koin DI no Android, `ui/tv` completo, ícones mipmap/adaptativo e banner TV 16:9 gerados dos SVGs).
-- **Fase 3 (Celular e Tablet — `ui/adaptive` KMP):** concluída e validada (`NavigationBar` em telas compactas, `NavigationRail` + 2 painéis em tablets, player fullscreen imersivo em paisagem com gestos de toque sobre `Media3PlayerController`, mesmos ViewModels da Fase 2).
-- **Fase 4 (Desktop Windows e Linux):** concluída e validada (`DesktopSecretVault` com Windows DPAPI / Linux AES-256-GCM 0600, `VlcjPlayerController` + `SwingPanel`, Koin DI em `apps/desktop`, atalhos `F11`/`Alt+Enter`/`Esc`/`PageUp`/`PageDown`, ícones `.ico`/`.png` e configuração de empacotamento MSI/DEB).
-- **Fase 5 (Sincronização em rede local — LAN):** concluída e validada (`core/sync-model` com `SyncCrypto` AES-256-GCM derivado da conta + `SyncMerger`, `core/sync-lan` com descoberta UDP `48621` + troca TCP cifrada bidirecional, `feature/sync` `LanSyncController`, botão "Sincronizar na LAN" nos Ajustes TV/Mobile/Desktop e testes entre dois nós).
+## Status real (revisão de 19/12/2026)
+As fases 0–5 foram implementadas pelo Gemini em 17/12/2026 **sem as aprovações e verificações exigidas** pela
+especificação (`PROMPT-sXtream-kotlin.md`, fora do git). Nenhuma fase está "validada". O que falta e o que
+diverge está em `docs/REVISAO-2026-12-19.md`; o plano de padronização em `docs/REFACTOR_PLAN.md` e a limpeza em
+`docs/LEGACY_AUDIT.md`. Não marque fase como concluída sem evidência (testes, aparelho) e OK do usuário.
+
+- Existe: core (cliente Xtream, parse, banco, PIN, parental, cofres), ViewModels, telas TV e adaptativas, player
+  Media3 (Android) e VLCJ (Desktop; exige VLC 64-bit instalado), sync em LAN simplificado.
+- Divergências principais: sync sem pareamento ECDH/SAS, HLC nem tombstone (chave derivada da conta Xtream);
+  navegação manual em vez de Navigation Compose; sem atualizador, PiP, MediaSession, XMLTV, paginação nem MSI
+  publicado.
+- O player híbrido JavaFX que o Gemini deixou sem commit foi arquivado na branch local
+  `arquivo/gemini-player-javafx` e não está na `main`.
+
+## Release
+- Só com OK do usuário, a partir de commit limpo (tag = commit do binário) e **assinada com a chave de release**
+  (`SXTREAM_KEYSTORE_FILE`, `SXTREAM_KEYSTORE_PASSWORD`, `SXTREAM_KEY_ALIAS`, `SXTREAM_KEY_PASSWORD` em
+  `C:\dev\.env`): `.\scripts\release.ps1 -Version X.Y.Z`. Nunca publicar APK debug.
+- As v1.0.0–1.0.2 publicadas pelo Gemini são APK debug (assinatura "Android Debug"); a primeira release assinada
+  não instala por cima delas sem desinstalar.
