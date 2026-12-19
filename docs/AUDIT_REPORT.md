@@ -33,14 +33,14 @@ configurada) | segredos: nenhum no código nem no histórico (só as credenciais
 - **Cenário:** PIN definido, "Bloquear adulto" ligado e "Ocultar bloqueados" desligado (padrão) → abrir um filme
   adulto pela grade, ou um canal adulto pela Busca → toca sem pedir nada.
 - **Correção:** o bloqueio é conferido no player, por onde tudo passa; o PIN é pedido ali mesmo.
-- **Status:** [x] corrigido, com teste
+- **Status:** [x] corrigido em `fcfedf5`, com teste
 
 ### [A-02] Trocar o PIN ou desligar o bloqueio não pedia o PIN atual: Alta | Confirmado
 - **Onde:** `SettingsViewModel.openCreatePinDialog` e `updateParental`.
 - **Cenário:** "Proteger ajustes" desligado (padrão) → Avançado → "Alterar PIN" → define um novo sem saber o atual.
 - **Correção:** com PIN definido, as duas ações pedem o atual. A seção Avançado protegida volta a fechar quando o
   desbloqueio vence.
-- **Status:** [x] corrigido, com teste
+- **Status:** [x] corrigido em `fcfedf5`, com teste
 
 ### [A-03] Vídeo voltava a tocar depois de sair do player: Alta | Confirmado pelo código
 - **Onde:** `Media3PlayerController.scheduleRetry` + `pause()`; `VlcjPlayerController.pause()`.
@@ -48,44 +48,44 @@ configurada) | segredos: nenhum no código nem no histórico (só as credenciais
   vídeo com `playWhenReady = true` e o som toca sem tela. **No PC:** o `pause()` do vlcj alterna; ao sair ele era
   chamado duas vezes e a segunda retomava.
 - **Correção:** `stop()` no contrato do player cancela a tentativa; tentativas respeitam a pausa; `setPause(true)`.
-- **Status:** [x] corrigido (teste no ViewModel; os controladores nativos não têm teste automático)
+- **Status:** [x] corrigido em `fcfedf5` (teste no ViewModel; os controladores nativos não têm teste automático)
 
 ### [A-04] Saída do perfil infantil era livre mesmo com PIN: Alta | Confirmado
 - **Onde:** `ProfilesViewModel.selectProfile`.
 - **Cenário:** PIN definido, perfil infantil ativo → tocar no avatar → escolher o perfil adulto.
 - **Correção:** sair do infantil para um perfil comum pede o PIN, quando há um. Sem PIN, nada muda.
-- **Status:** [x] corrigido, com teste
+- **Status:** [x] corrigido em `fcfedf5`, com teste
 
 ### [A-05] Conexão com o painel ficava aberta depois de sair do canal: Média | Confirmado
 - **Cenário:** conta de 1 conexão, sair do canal só pausava → abrir em outro aparelho é recusado.
 - **Correção:** sair usa `stop()`, que fecha a conexão.
-- **Status:** [x] corrigido
+- **Status:** [x] corrigido em `fcfedf5`
 
 ### [A-06] Filme recomeçava do zero ao cair no endereço alternativo após 401/403: Média | Confirmado
 - **Onde:** `Media3PlayerController.handlePlaybackError`, que passava posição 0 ao endereço alternativo.
-- **Status:** [x] corrigido
+- **Status:** [x] corrigido em `fcfedf5`
 
 ### [A-07] Page Up/Page Down no PC trocava de canal com o player fechado: Média | Confirmado
 - **Onde:** `desktop/Main.kt` lê `player.ui.value.isLive`, que continuava verdadeiro depois de sair.
-- **Status:** [x] corrigido, com teste
+- **Status:** [x] corrigido em `fcfedf5`, com teste
 
 ### [A-08] Página de erro do painel virava ficha vazia até fechar o app: Média | Confirmado
 - **Cenário:** painel responde 200 com HTML em `get_series_info` → ficha sem episódios fica guardada em memória.
 - **Correção:** resposta que não é JSON é erro, como já era no catálogo.
-- **Status:** [x] corrigido
+- **Status:** [x] corrigido em `fcfedf5`
 
 ### [A-09] PIN, limpeza de cache e gravação de progresso na thread da interface: Média | Confirmado
 - **Cenário:** PBKDF2 de 150 mil iterações e apagar 30 mil itens congelam a tela de uma TV box; a gravação periódica
   do progresso esperava a transação do catálogo.
-- **Status:** [x] corrigido. Favoritar e a gravação final ao sair continuam na thread da interface (uma linha cada);
+- **Status:** [x] corrigido em `fcfedf5`. Favoritar e a gravação final ao sair continuam na thread da interface (uma linha cada);
   só esperam de verdade se o painel renomear categorias naquele instante.
 
 ### [A-10] Busca no perfil infantil podia vir vazia com resultados existentes (B13 da revisão): Média | Confirmado
 - **Correção:** busca 10 vezes mais itens quando há filtro e corta depois. Continua sendo um limite, não uma garantia.
-- **Status:** [x] corrigido
+- **Status:** [x] corrigido em `fcfedf5`
 
 ### [A-11] Porta do sync podia ficar presa se o app saísse durante a abertura do socket: Baixa | Provável
-- **Status:** [x] corrigido
+- **Status:** [x] corrigido em `fcfedf5`
 
 ### [A-12] Descoberta na rede local sem `MulticastLock`: Baixa | Possível
 - **Cenário:** alguns aparelhos filtram broadcast com o Wi-Fi em economia → "Nenhum aparelho encontrado".

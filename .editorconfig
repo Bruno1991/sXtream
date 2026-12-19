@@ -1,5 +1,4 @@
-# Padrão do projeto (docs/STANDARDS.md). Arquivos existentes ainda têm BOM e
-# fim de linha misto: a normalização é o lote 2 do docs/REFACTOR_PLAN.md.
+# Padrão do projeto (docs/STANDARDS.md).
 root = true
 
 [*]

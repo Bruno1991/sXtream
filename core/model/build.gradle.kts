@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.sxtream.kmp.library)
     alias(libs.plugins.sxtream.test)
     alias(libs.plugins.kotlin.serialization)
