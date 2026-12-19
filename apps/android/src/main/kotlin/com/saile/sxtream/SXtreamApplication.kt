@@ -33,11 +33,10 @@ import org.koin.dsl.module
 class SXtreamApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        val koin = startKoin {
+        startKoin {
             androidContext(this@SXtreamApplication)
             modules(androidAppModule)
-        }.koin
-        koin.get<LanSyncController>().startListening()
+        }
     }
 }
 

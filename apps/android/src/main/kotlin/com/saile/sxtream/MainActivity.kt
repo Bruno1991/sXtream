@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.saile.sxtream.core.player.Media3PlayerController
+import com.saile.sxtream.feature.sync.LanSyncController
 import com.saile.sxtream.ui.adaptive.AdaptiveApp
 import com.saile.sxtream.ui.adaptive.AdaptiveDependencies
 import com.saile.sxtream.ui.tv.TvApp
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
     private val tvDependencies: TvDependencies by inject()
     private val adaptiveDependencies: AdaptiveDependencies by inject()
     private val media3Player: Media3PlayerController by inject()
+    private val lanSync: LanSyncController by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,9 +38,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Servidor de sync em LAN só com o app visível (não fica respondendo na rede em segundo plano).
+    override fun onStart() {
+        super.onStart()
+        lanSync.startListening()
+    }
+
     override fun onStop() {
         super.onStop()
         media3Player.pause()
+        lanSync.stop()
     }
 
     override fun onDestroy() {

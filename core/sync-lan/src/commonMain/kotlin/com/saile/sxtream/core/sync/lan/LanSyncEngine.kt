@@ -8,12 +8,11 @@ import com.saile.sxtream.core.sync.SyncReport
 import com.saile.sxtream.core.sync.SyncSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -34,6 +33,7 @@ import java.util.UUID
  * Motor de sincronização em rede local (LAN):
  * - Descoberta UDP broadcast/unicast filtrada por `accountTag` (nunca trafega credenciais).
  * - Troca bidirecional cifrada com AES-256-GCM derivado da conta sobre TCP local.
+ * - No Android só escuta com o app em primeiro plano (MainActivity.onStart/onStop).
  */
 class LanSyncEngine(
     val deviceId: String = "dev_${UUID.randomUUID().toString().take(8)}",
@@ -43,6 +43,7 @@ class LanSyncEngine(
     private var scope: CoroutineScope? = null
     private var tcpServer: ServerSocket? = null
     private var udpListener: DatagramSocket? = null
+    private val connectionSlots = Semaphore(MAX_CONCURRENT_CONNECTIONS)
 
     @Volatile
     var listeningTcpPort: Int = -1
@@ -65,8 +66,17 @@ class LanSyncEngine(
         newScope.launch {
             while (isActive && !server.isClosed) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
+                // Limite de conexões simultâneas: o resto é fechado na hora (evita travar TV box com flood na LAN).
+                if (!connectionSlots.tryAcquire()) {
+                    runCatching { client.close() }
+                    continue
+                }
                 launch {
-                    handleIncomingTcp(client, accountProvider, snapshotProvider, onMerged)
+                    try {
+                        handleIncomingTcp(client, accountProvider, snapshotProvider, onMerged)
+                    } finally {
+                        connectionSlots.release()
+                    }
                 }
             }
         }
@@ -261,14 +271,15 @@ class LanSyncEngine(
         socket.use { s ->
             runCatching {
                 s.soTimeout = 5_000
-                val acc = accountProvider() ?: return
-                val tag = SyncCrypto.accountTag(acc)
-                val key = SyncCrypto.deriveKey(acc)
                 val inp = DataInputStream(s.getInputStream())
                 val out = DataOutputStream(s.getOutputStream())
 
+                // Tamanho conferido antes de qualquer trabalho caro (PBKDF2, alocação).
                 val reqLen = inp.readInt()
                 if (reqLen <= 0 || reqLen > MAX_PAYLOAD_BYTES) return
+                val acc = accountProvider() ?: return
+                val tag = SyncCrypto.accountTag(acc)
+                val key = SyncCrypto.deriveKey(acc)
                 val reqCipher = ByteArray(reqLen)
                 inp.readFully(reqCipher)
                 val reqPlain = SyncCrypto.decrypt(reqCipher, key, tag) ?: return
@@ -309,8 +320,10 @@ class LanSyncEngine(
 
     companion object {
         const val DEFAULT_DISCOVERY_PORT = 48_621
-        private const val MSG_PROBE = "SXSYNC1"
-        private const val MSG_ACK = "SXSYNC1_ACK"
-        private const val MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+        // v2: chave e tag mudaram; aparelhos na 1.0.x não sincronizam com os novos.
+        private const val MSG_PROBE = "SXSYNC2"
+        private const val MSG_ACK = "SXSYNC2_ACK"
+        private const val MAX_PAYLOAD_BYTES = 1024 * 1024
+        private const val MAX_CONCURRENT_CONNECTIONS = 4
     }
 }
