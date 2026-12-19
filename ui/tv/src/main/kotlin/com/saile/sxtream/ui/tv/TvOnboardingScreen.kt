@@ -71,20 +71,20 @@ fun TvOnboardingScreen(
 
             TvTextField(
                 value = state.server,
-                onValueChange = vm::onServerChanged,
+                onValueChange = vm::onServerChange,
                 label = "Servidor ou link M3U",
                 placeholder = "http://servidor:8080",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 TvTextField(
                     value = state.username,
-                    onValueChange = vm::onUsernameChanged,
+                    onValueChange = vm::onUsernameChange,
                     label = "Usuário",
                     modifier = Modifier.weight(1f),
                 )
                 TvTextField(
                     value = state.password,
-                    onValueChange = vm::onPasswordChanged,
+                    onValueChange = vm::onPasswordChange,
                     label = "Senha",
                     isPassword = true,
                     modifier = Modifier.weight(1f),
@@ -102,7 +102,7 @@ fun TvOnboardingScreen(
                     TvButton(
                         label = preset.label.substringBefore(" "),
                         selected = state.userAgent == preset.value,
-                        onClick = { vm.onUserAgentChanged(preset.value) },
+                        onClick = { vm.onUserAgentChange(preset.value) },
                     )
                 }
             }

@@ -58,7 +58,7 @@ fun TvSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
-                // 1. Perfis (primeiro bloco, para não abrir teclado ao entrar em Ajustes)
+                // 1. Perfis (primeiro bloco, para não abrir teclado ao entrar em Configurações)
                 item(key = "sec_profiles") {
                     SettingsCard(title = "Perfis") {
                         Row(

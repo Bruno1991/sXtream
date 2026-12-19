@@ -38,7 +38,7 @@ enum class TvSection(val label: String) {
     SERIES("Séries"),
     FAVORITES("Favoritos"),
     SEARCH("Busca"),
-    SETTINGS("Ajustes"),
+    SETTINGS("Configurações"),
 }
 
 sealed interface TvRoute {

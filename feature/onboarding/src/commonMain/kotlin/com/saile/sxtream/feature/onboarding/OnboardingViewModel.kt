@@ -32,7 +32,7 @@ class OnboardingViewModel(
     )
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
 
-    fun onServerChanged(value: String) {
+    fun onServerChange(value: String) {
         // Se o usuário colar um link M3U completo, extrai servidor, usuário e senha automaticamente.
         val parsed = runCatching { parseServerInput(value) }.getOrNull()
         if (parsed != null && (parsed.username.isNotBlank() || parsed.password.isNotBlank())) {
@@ -49,9 +49,9 @@ class OnboardingViewModel(
         }
     }
 
-    fun onUsernameChanged(value: String) = _state.update { it.copy(username = value, errorMessage = null) }
-    fun onPasswordChanged(value: String) = _state.update { it.copy(password = value, errorMessage = null) }
-    fun onUserAgentChanged(value: String) = _state.update { it.copy(userAgent = value, errorMessage = null) }
+    fun onUsernameChange(value: String) = _state.update { it.copy(username = value, errorMessage = null) }
+    fun onPasswordChange(value: String) = _state.update { it.copy(password = value, errorMessage = null) }
+    fun onUserAgentChange(value: String) = _state.update { it.copy(userAgent = value, errorMessage = null) }
 
     fun submit(onSuccess: () -> Unit = {}) {
         val current = _state.value

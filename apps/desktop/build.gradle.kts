@@ -31,7 +31,6 @@ dependencies {
     implementation(libs.koin.core)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
-    implementation(libs.ktor.client.okhttp)
 }
 
 val appVersionName = providers.gradleProperty("versionName").orElse("1.0.0").get()

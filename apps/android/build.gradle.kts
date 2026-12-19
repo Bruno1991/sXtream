@@ -36,7 +36,6 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
-    implementation(libs.ktor.client.okhttp)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -1,25 +1,25 @@
 # Plano de Refatoração
 
-Data: 2026-12-19 | Linha de base: `verificarTudo` verde, 27 testes | Padrão: [STANDARDS.md](STANDARDS.md)
+Data: 2026-12-19 | Linha de base: `verificarTudo` verde, 27 testes (79 depois da auditoria) | Padrão: [STANDARDS.md](STANDARDS.md)
 
 **Pré-requisito:** `git status` limpo (resolvido em 19/12: player JavaFX arquivado na branch
 `arquivo/gemini-player-javafx`, `scripts/` e versão 1.0.2 commitados).
 
-**Aviso:** a cobertura é baixa (27 testes, nenhum de UI ou de foco). Todo lote acima do 2 tem risco **Alto**.
+**Aviso:** nenhum teste cobre telas ou foco. Todo lote acima do 2 tem risco **Alto**.
 
 ## Lote 1: Tooling (sem tocar em código)
 - [x] `.editorconfig` conforme o STANDARDS.
-- [ ] `.gitattributes` (entra junto com a normalização do Lote 2, que vai mexer em quase todos os arquivos).
+- [x] `.gitattributes` (entra junto com a normalização do Lote 2, que vai mexer em quase todos os arquivos).
 - [ ] ktlint e detekt (o plugin já está no catálogo com `apply false`) no `verificarTudo`, em modo relatório.
 - [ ] CI Windows rodando também `:core:player:desktopTest` e os testes de `ui/*`.
 
 ## Lote 2: Formatação mecânica (commit separado, hash em `.git-blame-ignore-revs`)
-- [ ] Normalizar EOL (24 arquivos mistos e 2 CRLF) e remover BOM (24 arquivos).
+- [x] Normalizar EOL (24 arquivos mistos e 2 CRLF) e remover BOM (24 arquivos).
 - [ ] `ktlintFormat` e ordenação de imports.
 
 ## Lote 3: Nomes internos
-- [ ] `onServerChanged` → `onServerChange` (`OnboardingViewModel`).
-- [ ] Rótulo "Ajustes" → "Configurações" (`TvSection.SETTINGS`).
+- [x] `onServerChanged` → `onServerChange` (`OnboardingViewModel`).
+- [x] Rótulo "Ajustes" → "Configurações" (`TvSection.SETTINGS`).
 
 ## Lote 4: Padrões de código
 - [ ] `AppResult` em `parseServerInput` (`UrlParser.kt:59`), `SXtreamSession.setPin`, `PinHasher.validatePin` e `SyncCrypto.decrypt`.
@@ -28,7 +28,7 @@ Data: 2026-12-19 | Linha de base: `verificarTudo` verde, 27 testes | Padrão: [S
 - [ ] `System.currentTimeMillis()` → `AppClock` em `LanSyncEngine.kt` (`TvFocus.kt` já usa o horário do evento).
 
 ## Lote 5: Estrutura de arquivos (`git mv`)
-- [ ] `AppResult`/`AppError` de `AppClock.kt` para `AppResult.kt`.
+- [x] `AppResult`/`AppError` de `AppClock.kt` para `AppResult.kt`.
 - [ ] Unificar pacotes `syncmodel`/`synclan` em `core.sync`/`core.sync.lan`.
 - [ ] Testes de lógica comum de `desktopTest` para `commonTest` onde não dependem do mock Ktor.
 

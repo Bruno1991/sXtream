@@ -11,6 +11,7 @@ import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.core.parental.ParentalConfig
+import com.saile.sxtream.core.xtream.normalizeServerUrl
 import com.saile.sxtream.core.xtream.parseServerInput
 import com.saile.sxtream.feature.onboarding.SXtreamSession
 import com.saile.sxtream.feature.sync.LanSyncController
@@ -123,7 +124,7 @@ class SettingsViewModel(
         }
         _state.update { it.copy(testing = true, error = null, feedback = null) }
         val account = Account(
-            server = cur.server.trim(),
+            server = normalizeServerUrl(cur.server).ifEmpty { cur.server.trim() },
             username = cur.username.trim(),
             password = cur.password,
             userAgent = cur.userAgent.trim(),

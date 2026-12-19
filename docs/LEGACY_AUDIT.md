@@ -15,17 +15,17 @@ ProGuard (sem minify).
 - [x] 11 marcadores `feature/*/…/*Feature.kt`: 0 referências. Remover.
 
 ## Lote 2 (Risco Baixo/Médio): sem referência
-- [ ] `core/common/.../DispatcherProvider.kt`: 0 usos (B3 foi corrigido com um `CoroutineDispatcher` injetável na sessão). Remover.
+- [x] `core/common/.../DispatcherProvider.kt`: 0 usos (B3 foi corrigido com um `CoroutineDispatcher` injetável na sessão). Remover.
 - [ ] ~~`InMemorySecretVault`~~: **manter** (a auditoria errou: é usado nos testes de sessão e de PIN).
 - [x] `CatalogStore.kt:139` `searchTitles`: 0 chamadas. Remover.
 - [x] `core/common/build.gradle.kts:8` `kotlinx-datetime`: 0 imports. Dependência removida; fica no catálogo (a especificação prevê o uso).
-- [ ] Catálogo `gradle/libs.versions.toml`: `koin-compose` e `androidx-lifecycle-runtime-compose` sem uso. Remover.
-- [ ] `libs.ktor.client.okhttp` duplicado em `apps/android` e `apps/desktop` (já vem de `core/xtream`). Consolidar.
-- [ ] `docs/downloader.md`: texto colado de terceiro. Trocar por nota de 2 linhas.
+- [x] Catálogo `gradle/libs.versions.toml`: `koin-compose` e `androidx-lifecycle-runtime-compose` sem uso. Remover.
+- [x] `libs.ktor.client.okhttp` duplicado em `apps/android` e `apps/desktop` (já vem de `core/xtream`). Consolidar.
+- [x] `docs/downloader.md`: texto colado de terceiro. Trocar por nota de 2 linhas.
 
 ## Lote 3 (Risco Médio): consolidação dentro da mesma fronteira
 - [ ] `OnboardingViewModel.onServerChanged` (`:35-55`) e `SettingsViewModel.onServerChange` (`:77`): lógica de colar M3U duplicada. Extrair para `core/xtream`.
-- [ ] `6L * 3_600_000L` em `UpdateValidator.kt:27` e `SXtreamSession.kt:416`: constante única.
+- [x] `6L * 3_600_000L` em `UpdateValidator` e `SXtreamSession`: **manter**. São prazos de assuntos diferentes (atualização do app e do catálogo), já com nome próprio.
 - [ ] Testes de `SyncCrypto`/`SyncMerger` estão em `core/sync-lan`. Mover para `core/sync-model/src/commonTest`.
 
 ## Lote 4 (Revisão manual, item a item)
