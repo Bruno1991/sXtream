@@ -123,5 +123,5 @@ class HomeViewModel(
     }
 
     fun resolveMediaItem(kind: MediaKind, itemId: String): MediaItem? =
-        session.catalog.getMediaItems(kind).firstOrNull { it.id == itemId }
+        session.catalog.getMediaItem(kind, itemId)
 }

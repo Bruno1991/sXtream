@@ -125,8 +125,12 @@ class CatalogStore(
         }
     }
 
-    fun getMediaItems(kind: MediaKind, limit: Long = 5000L, offset: Long = 0L): List<MediaItem> =
+    /** Sem `limit`, devolve o catálogo inteiro do tipo (painéis passam de 50 mil itens). */
+    fun getMediaItems(kind: MediaKind, limit: Long = Long.MAX_VALUE, offset: Long = 0L): List<MediaItem> =
         q.selectMediaByKind(kind.name, limit, offset).executeAsList().map(::toMediaItem)
+
+    fun getMediaItem(kind: MediaKind, id: String): MediaItem? =
+        q.selectMediaByKindAndId(kind.name, id).executeAsOneOrNull()?.let(::toMediaItem)
 
     /** Busca FTS4 por prefixo em texto já normalizado sem acentos. */
     fun searchItems(normalizedQuery: String, limit: Long = 100L): List<MediaItem> {
