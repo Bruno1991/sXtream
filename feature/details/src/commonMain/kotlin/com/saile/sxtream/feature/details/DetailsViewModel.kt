@@ -47,16 +47,14 @@ class DetailsViewModel(
         val prog = session.userData.getProgressItem(profileId, movie.key)
         val resume = if (prog != null && !prog.completed) prog.positionMs else 0L
 
-        _state.value = DetailsUiState(
-            loading = true,
-            movie = movie,
-            isFavorite = isFav,
-            resumeMs = resume,
-        )
+        _state.update {
+            val base = if (it.movie?.key == movie.key) it else DetailsUiState(loading = true, movie = movie)
+            base.copy(isFavorite = isFav, resumeMs = resume)
+        }
 
         when (val res = session.movieInfo(movie.id)) {
             is AppResult.Ok -> _state.update { if (it.movie?.key == movie.key) it.copy(loading = false, movieDetails = res.value, error = null) else it }
-            is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
+            is AppResult.Err -> _state.update { if (it.movie?.key == movie.key) it.copy(loading = false, error = res.error.message) else it }
         }
     }
 
@@ -67,18 +65,17 @@ class DetailsViewModel(
             .filter { it.itemId == series.id && it.episode != null }
             .associateBy { it.episode!!.id }
 
-        _state.value = DetailsUiState(
-            loading = true,
-            series = series,
-            isFavorite = isFav,
-            episodeProgress = progressMap,
-        )
+        _state.update {
+            val base = if (it.series?.key == series.key) it else DetailsUiState(loading = true, series = series)
+            base.copy(isFavorite = isFav, episodeProgress = progressMap)
+        }
 
         when (val res = session.seriesInfo(series.id)) {
             is AppResult.Ok -> {
                 val continueEpisode = findContinueEpisode(res.value, progressMap.values)
                 val firstSeason = continueEpisode?.season ?: res.value.seasons.minOfOrNull { it.number } ?: 1
                 _state.update {
+                    if (it.series?.key != series.key) return@update it
                     it.copy(
                         loading = false,
                         seriesDetails = res.value,
@@ -88,7 +85,7 @@ class DetailsViewModel(
                     )
                 }
             }
-            is AppResult.Err -> _state.update { it.copy(loading = false, error = res.error.message) }
+            is AppResult.Err -> _state.update { if (it.series?.key == series.key) it.copy(loading = false, error = res.error.message) else it }
         }
     }
 

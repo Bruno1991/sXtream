@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import com.saile.sxtream.core.player.Media3PlayerController
 import com.saile.sxtream.feature.sync.LanSyncController
 import com.saile.sxtream.ui.adaptive.AdaptiveApp
@@ -25,13 +26,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tv = isTvDevice(this)
+        if (!tv) enableEdgeToEdge()
         setContent {
             if (tv) {
                 TvApp(deps = tvDependencies, versionName = BuildConfig.VERSION_NAME)
             } else {
                 AdaptiveApp(
                     deps = adaptiveDependencies,
-                    platformLabel = "Android",
                     versionName = BuildConfig.VERSION_NAME,
                 )
             }

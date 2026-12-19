@@ -2,6 +2,7 @@ package com.saile.sxtream.ui.adaptive
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,18 +15,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -36,8 +40,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.AvatarId
@@ -45,6 +52,7 @@ import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
+import com.saile.sxtream.ui.design.SxIcons
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,17 +67,13 @@ fun AdaptiveProfilesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Somente texto sXtream no topo (sem logo)
-            Text(
-                text = "sXtream",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            AdaptiveBrand()
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (state.managing) "Gerenciar perfis" else "Quem está assistindo?",
@@ -79,79 +83,44 @@ fun AdaptiveProfilesScreen(
             Spacer(Modifier.height(24.dp))
 
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.widthIn(max = 680.dp),
             ) {
                 state.profiles.forEach { profile ->
-                    val selected = profile.id == state.activeProfile.id
-                    Surface(
-                        modifier = Modifier
-                            .width(124.dp)
-                            .clickable {
-                                if (state.managing) {
-                                    vm.startEdit(profile)
-                                } else {
-                                    vm.selectProfile(profile.id)
-                                    onProfileSelected()
-                                }
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AvatarImage(
-                                avatar = profile.avatar,
-                                contentDescription = profile.name,
-                                modifier = Modifier.size(92.dp),
-                            )
-                            Text(
-                                text = profile.name,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                textAlign = TextAlign.Center,
-                            )
-                            if (profile.kids) {
-                                Text(
-                                    text = "INFANTIL",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SlatePalette.Slate900,
-                                    modifier = Modifier
-                                        .background(SlatePalette.Slate100, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            } else if (state.managing) {
-                                Text("Editar", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ProfileTile(
+                        name = profile.name,
+                        detail = when {
+                            state.managing -> "Editar"
+                            profile.kids -> "Infantil"
+                            else -> ""
+                        },
+                        active = profile.id == state.activeProfile.id,
+                        onClick = {
+                            if (state.managing) {
+                                vm.startEdit(profile)
+                            } else {
+                                vm.selectProfile(profile.id)
+                                onProfileSelected()
                             }
-                        }
+                        },
+                    ) {
+                        AvatarImage(profile.avatar, null, Modifier.fillMaxSize(), shape = CircleShape)
                     }
                 }
 
-                if (state.managing && state.canAddMore) {
-                    Surface(
-                        modifier = Modifier
-                            .width(124.dp)
-                            .clickable(onClick = vm::startCreate),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                if (state.canAddMore) {
+                    ProfileTile(
+                        name = "Novo perfil",
+                        detail = "",
+                        active = false,
+                        onClick = {
+                            // Com PIN parental, requestManage pede o PIN antes de liberar a criação.
+                            if (!vm.state.value.managing) vm.requestManage()
+                            if (vm.state.value.managing) vm.startCreate()
+                        },
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                                Text("+", fontSize = 38.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Novo perfil", fontSize = 14.sp)
-                        }
+                        Icon(SxIcons.Plus, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
                     }
                 }
             }
@@ -177,7 +146,7 @@ fun AdaptiveProfilesScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SlatePalette.Slate900.copy(alpha = 0.85f))
+                    .background(Color.Black.copy(alpha = 0.75f))
                     .clickable(enabled = false) {},
                 contentAlignment = Alignment.Center,
             ) {
@@ -208,13 +177,14 @@ fun AdaptiveProfilesScreen(
                             items(AvatarId.entries, key = { it.name }) { avatar ->
                                 Surface(
                                     modifier = Modifier.clickable { vm.onFormAvatarChange(avatar) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = CircleShape,
                                     border = if (state.formAvatar == avatar) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                                 ) {
                                     AvatarImage(
                                         avatar = avatar,
                                         contentDescription = avatar.name,
                                         modifier = Modifier.padding(4.dp).size(64.dp),
+                                        shape = CircleShape,
                                     )
                                 }
                             }
@@ -252,5 +222,48 @@ fun AdaptiveProfilesScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileTile(
+    name: String,
+    detail: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    picture: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(100.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    .then(if (active) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) { picture() }
+            if (active) {
+                Icon(
+                    SxIcons.Check,
+                    "Perfil atual",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(4.dp)
+                        .size(16.dp),
+                )
+            }
+        }
+        Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

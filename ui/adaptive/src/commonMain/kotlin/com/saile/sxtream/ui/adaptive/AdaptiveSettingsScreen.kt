@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saile.sxtream.core.model.AccountInfo
+import com.saile.sxtream.core.model.AccountStatus
 import com.saile.sxtream.core.model.LiveFormat
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.UserAgentPreset
@@ -39,6 +42,9 @@ import com.saile.sxtream.feature.settings.PinDialogMode
 import com.saile.sxtream.feature.settings.SettingsViewModel
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -53,7 +59,10 @@ fun AdaptiveSettingsScreen(
 ) {
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) {
+        vm.refresh()
+        vm.refreshAccountInfo()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -61,67 +70,59 @@ fun AdaptiveSettingsScreen(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 1. Perfis primeiro (evita abrir teclado ao entrar em Ajustes)
-            item(key = "set_profiles") {
-                AdaptiveSettingsCard(title = "Perfis") {
+            item(key = "set_account") {
+                AdaptiveSettingsCard(title = "Perfil e assinatura") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            AvatarImage(
-                                avatar = state.activeProfile.avatar,
-                                contentDescription = state.activeProfile.name,
-                                modifier = Modifier.size(44.dp),
-                            )
-                            Column {
-                                Text(state.activeProfile.name, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "${state.profiles.size} perfil(is)",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { scope.launch { vm.syncLanNow() } },
-                                enabled = !state.syncingLan,
-                            ) {
-                                Text(if (state.syncingLan) "Sincronizando..." else "Sincronizar LAN")
-                            }
-                            Button(onClick = onOpenProfiles) { Text("Gerenciar") }
-                        }
-                    }
-                    state.syncStatus?.let { status ->
-                        Text(
-                            text = status,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
+                        AvatarImage(
+                            avatar = state.activeProfile.avatar,
+                            contentDescription = null,
+                            modifier = Modifier.size(52.dp),
+                            shape = CircleShape,
                         )
+                        Text(state.activeProfile.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                        Button(onClick = onOpenProfiles) { Text("Trocar perfil") }
+                    }
+                    state.accountInfo?.let { info ->
+                        SettingsFact("Situação", statusText(info))
+                        SettingsFact("Vencimento", info.expiresAtMillis?.let(::formatDate) ?: "Sem vencimento")
+                        SettingsFact("Conexões em uso", "${info.activeConnections} de ${info.maxConnections}")
+                        if (info.isTrial) SettingsFact("Tipo", "Teste")
                     }
                 }
             }
 
-            // 2. Dados Xtream (Testar e salvar ao lado de Sair)
+            item(key = "set_catalog") {
+                AdaptiveSettingsCard(title = "Catálogo e aparelhos") {
+                    Text(
+                        "O catálogo fica salvo no aparelho e se atualiza sozinho no Wi-Fi. Favoritos e progresso passam para " +
+                            "os outros aparelhos da casa pela rede local.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(onClick = { scope.launch { vm.refreshCatalogNow() } }, enabled = !state.refreshingCatalog) {
+                            Text(if (state.refreshingCatalog) "Atualizando…" else "Atualizar catálogo agora")
+                        }
+                        OutlinedButton(onClick = { scope.launch { vm.syncLanNow() } }, enabled = !state.syncingLan) {
+                            Text(if (state.syncingLan) "Sincronizando…" else "Sincronizar na rede local")
+                        }
+                    }
+                    listOfNotNull(state.syncStatus, state.feedback).forEach {
+                        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    }
+                }
+            }
+
             item(key = "set_xtream") {
                 AdaptiveSettingsCard(title = "Dados Xtream") {
                     AdaptiveTextField(state.server, vm::onServerChange, "Servidor ou link M3U")
                     AdaptiveTextField(state.username, vm::onUsernameChange, "Usuário")
                     AdaptiveTextField(state.password, vm::onPasswordChange, "Senha", isPassword = true)
 
-                    state.accountInfo?.let { info ->
-                        Text(
-                            text = "Status: ${info.statusLabel} · Conexões: ${info.activeConnections}/${info.maxConnections}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    state.feedback?.let { Text(it, color = SlatePalette.Success, fontSize = 13.sp) }
                     state.error?.let { Text(it, color = SlatePalette.Danger, fontSize = 13.sp) }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -144,7 +145,6 @@ fun AdaptiveSettingsScreen(
                 }
             }
 
-            // 3. Avançado recolhível
             item(key = "set_adv_toggle") {
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable(onClick = vm::toggleAdvanced),
@@ -254,7 +254,6 @@ fun AdaptiveSettingsScreen(
                 }
             }
 
-            // 4. Sobre (apenas nome sXtream, sem logo)
             item(key = "set_about") {
                 AdaptiveSettingsCard(title = "Sobre") {
                     Text("sXtream · Versão $versionName", fontWeight = FontWeight.Bold)
@@ -299,3 +298,21 @@ private fun AdaptiveSettingsCard(
         }
     }
 }
+
+@Composable
+private fun SettingsFact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun statusText(info: AccountInfo): String = when (info.status) {
+    AccountStatus.ACTIVE -> "Ativa"
+    AccountStatus.EXPIRED -> "Vencida"
+    AccountStatus.BANNED -> "Suspensa"
+    AccountStatus.DISABLED -> "Desativada"
+    AccountStatus.UNKNOWN -> info.statusLabel
+}
+
+private fun formatDate(millis: Long): String = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).format(Date(millis))

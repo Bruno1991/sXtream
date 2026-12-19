@@ -1,7 +1,8 @@
 package com.saile.sxtream.ui.adaptive
 
-import com.saile.sxtream.core.model.Movie
-import com.saile.sxtream.core.model.Series
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.saile.sxtream.core.model.MediaItem
+import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.feature.details.DetailsViewModel
 import com.saile.sxtream.feature.home.HomeViewModel
@@ -14,6 +15,7 @@ import com.saile.sxtream.feature.profiles.ProfilesViewModel
 import com.saile.sxtream.feature.search.SearchViewModel
 import com.saile.sxtream.feature.series.SeriesViewModel
 import com.saile.sxtream.feature.settings.SettingsViewModel
+import com.saile.sxtream.ui.design.SxIcons
 
 /** Dependências compartilhadas pelos alvos adaptativos (Celular, Tablet e Desktop). */
 data class AdaptiveDependencies(
@@ -39,21 +41,26 @@ fun classifyWindowWidth(widthDp: Int): AdaptiveWindowSize = when {
     else -> AdaptiveWindowSize.EXPANDED
 }
 
-enum class AdaptiveSection(val label: String, val shortLabel: String) {
-    HOME("Início", "Início"),
-    LIVE("Canais", "Canais"),
-    MOVIES("Filmes", "Filmes"),
-    SERIES("Séries", "Séries"),
-    FAVORITES("Favoritos", "Favs"),
-    SEARCH("Busca", "Busca"),
-    SETTINGS("Ajustes", "Ajustes"),
+enum class AdaptiveSection(val label: String, val icon: ImageVector) {
+    HOME("Início", SxIcons.Home),
+    LIVE("Ao vivo", SxIcons.Live),
+    MOVIES("Filmes", SxIcons.Movies),
+    SERIES("Séries", SxIcons.Series),
+    ACCOUNT("Conta", SxIcons.Person),
+    SEARCH("Busca", SxIcons.Search),
+}
+
+/** Aba onde mora a lista completa de cada tipo. */
+fun sectionOf(kind: MediaKind): AdaptiveSection = when (kind) {
+    MediaKind.LIVE -> AdaptiveSection.LIVE
+    MediaKind.VOD -> AdaptiveSection.MOVIES
+    MediaKind.SERIES -> AdaptiveSection.SERIES
 }
 
 sealed interface AdaptiveRoute {
     data object Onboarding : AdaptiveRoute
     data object Profiles : AdaptiveRoute
     data class Main(val section: AdaptiveSection = AdaptiveSection.HOME) : AdaptiveRoute
-    data class MovieDetails(val movie: Movie, val returnSection: AdaptiveSection) : AdaptiveRoute
-    data class SeriesDetails(val series: Series, val returnSection: AdaptiveSection) : AdaptiveRoute
+    data class Details(val item: MediaItem, val returnSection: AdaptiveSection) : AdaptiveRoute
     data class Player(val returnRoute: AdaptiveRoute) : AdaptiveRoute
 }

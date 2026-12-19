@@ -2,6 +2,14 @@ package com.saile.sxtream
 
 import android.app.Application
 import android.net.ConnectivityManager
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.request.allowRgb565
+import coil3.request.crossfade
 import com.saile.sxtream.core.common.AppClock
 import com.saile.sxtream.core.common.SystemAppClock
 import com.saile.sxtream.core.database.CatalogStore
@@ -31,7 +39,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
-class SXtreamApplication : Application() {
+class SXtreamApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         startKoin {
@@ -39,6 +47,14 @@ class SXtreamApplication : Application() {
             modules(androidAppModule)
         }
     }
+
+    /** Capas: até 200 MB em disco para reabrir sem rede e RGB 565 para caber mais imagens na memória. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
+        .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("capas")).maxSizeBytes(200L * 1024 * 1024).build() }
+        .allowRgb565(true)
+        .crossfade(120)
+        .build()
 }
 
 val androidAppModule = module {

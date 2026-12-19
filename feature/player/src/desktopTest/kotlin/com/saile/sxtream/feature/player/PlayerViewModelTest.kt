@@ -14,12 +14,19 @@ import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.core.security.InMemorySecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PlayerViewModelTest {
 
@@ -83,5 +90,26 @@ class PlayerViewModelTest {
         // Alternar aspect mode
         vm.cycleAspectMode()
         assertEquals(AspectMode.ZOOM, controller.state.value.aspectMode)
+    }
+
+    @Test
+    fun `canal toca sem esperar a programação do painel`() = runBlocking {
+        // Aceita a conexão e nunca responde: painel lento no pior caso.
+        ServerSocket(0).use { silent ->
+            val db = createDatabase(DatabaseDriverFactory().createDriver())
+            val vault = InMemorySecretVault()
+            vault.put("account_json", """{"server":"http://127.0.0.1:${silent.localPort}","username":"u","password":"p"}""")
+            val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+            val channel = LiveChannel("live:1", "1", "Globo", "Globo", listOf("10"), "", false, 0L, 1, "globo")
+            val controller = FakePlayerController()
+            val vm = PlayerViewModel(session, controller)
+
+            val opening = launch(Dispatchers.Default) { vm.playLive(channel, listOf(channel, channel.copy(key = "live:2", id = "2"))) }
+            withTimeout(5_000) { vm.ui.first { it.liveChannel != null } }
+            withTimeout(5_000) { controller.state.first { it.status == PlayerStatus.READY } }
+            assertEquals(1, controller.playedRequests.size)
+            assertTrue(opening.isActive, "a programação ainda deveria estar carregando")
+            opening.cancel()
+        }
     }
 }

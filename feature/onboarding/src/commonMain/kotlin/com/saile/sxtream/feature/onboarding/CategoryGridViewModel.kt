@@ -89,7 +89,8 @@ open class CategoryGridViewModel<T : MediaItem>(
         val cats = (res as AppResult.Ok).value
         synchronized(recent) { recent.clear() }
 
-        val current = if (shown == null) session.lastCategory(kind) ?: cats.firstOrNull()?.id else _state.value.selectedCategoryId
+        val chosen = _state.value.selectedCategoryId
+        val current = if (shown == null) chosen ?: session.lastCategory(kind) ?: cats.firstOrNull()?.id else chosen
         val selected = when {
             current.isNullOrEmpty() -> null
             current == MY_LIST_CATEGORY || cats.any { it.id == current } -> current

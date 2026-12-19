@@ -97,4 +97,11 @@ class XtreamCoreTest {
         assertEquals("Brasileirão", hyphen.championship)
         assertTrue(isGamesOfDayCategory("CANAIS | JOGOS DO DIA"))
     }
+
+    @Test
+    fun `ano com parêntese sem fechar no fim sai do título`() {
+        assertEquals("O Falsário", cleanMediaTitle("O Falsário (2026"))
+        assertEquals("2026", extractYear("O Falsário (2026"))
+        assertEquals("Sala (101", cleanMediaTitle("Sala (101"))
+    }
 }

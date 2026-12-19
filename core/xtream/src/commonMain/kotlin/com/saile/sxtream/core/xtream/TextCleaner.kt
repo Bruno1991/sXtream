@@ -21,7 +21,7 @@ private val COUNTRY_PREFIX = Regex(
     """^(?:\[(?:$COUNTRY_CODES)\]\s*[:|\-–—]?\s*|(?:$COUNTRY_CODES)\s*[:|\-–—]\s*)+""",
 )
 private val QUALITY_BADGE = Regex("""[\[\(]?\b(?:4K|UHD|2160P|FHD|1080P|HD|720P|SD|H\.?265|HEVC|H\.?264)\b[\]\)]?""", RegexOption.IGNORE_CASE)
-private val YEAR_PARENS = Regex("""[\(\[](\d{4})[\)\]]""")
+private val YEAR_PARENS = Regex("""[\(\[](\d{4})(?:[\)\]]|\s*$)""")
 private val SEPARATOR_RE = Regex("""^[#=*_\-~•·\s]{3,}.*[#=*_\-~•·\s]{3,}$|^[#=*_\-~]{4,}$""")
 private val COMBINING_MARKS = Regex("""\p{InCombiningDiacriticalMarks}+""")
 private val NON_ALNUM = Regex("""[^a-z0-9]+""")

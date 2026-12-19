@@ -1,6 +1,7 @@
 package com.saile.sxtream.ui.adaptive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +14,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -27,12 +33,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +53,8 @@ import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.feature.player.PlayerViewModel
 import com.saile.sxtream.ui.design.SlatePalette
+import com.saile.sxtream.ui.design.SxColors
+import com.saile.sxtream.ui.design.SxIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -55,11 +68,12 @@ fun AdaptivePlayerScreen(
     val ui by vm.ui.collectAsState()
     val pState by vm.playerState.collectAsState()
     val scope = rememberCoroutineScope()
+    var dragged by remember { mutableStateOf<Float?>(null) }
 
     AdaptivePlayerFullscreenEffect(fullscreen = true)
 
-    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, pState.status) {
-        if (ui.overlayVisible && !ui.trackDialogOpen && pState.status == PlayerStatus.READY) {
+    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, pState.status, dragged != null) {
+        if (dragged == null && ui.overlayVisible && !ui.trackDialogOpen && pState.status == PlayerStatus.READY) {
             delay(4_500L)
             vm.hideOverlay()
         }
@@ -110,25 +124,18 @@ fun AdaptivePlayerScreen(
         )
 
         if (pState.status == PlayerStatus.BUFFERING) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(SlatePalette.Slate900.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Text("Carregando stream...", color = SlatePalette.Slate50, fontWeight = FontWeight.SemiBold)
-            }
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(84.dp), color = SxColors.Accent)
         }
 
         if (pState.status == PlayerStatus.ERROR && pState.error != null) {
             Box(
-                modifier = Modifier.fillMaxSize().background(SlatePalette.Slate900.copy(alpha = 0.88f)),
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Card(
                     modifier = Modifier.padding(20.dp).widthIn(max = 460.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SlatePalette.Slate800),
+                    colors = CardDefaults.cardColors(containerColor = SxColors.Surface),
                 ) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Falha na reprodução", color = SlatePalette.Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -150,12 +157,12 @@ fun AdaptivePlayerScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(SlatePalette.Slate900.copy(alpha = 0.85f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(onClick = { vm.stop(); onClose() }) { Text("Voltar", color = SlatePalette.Slate50) }
+                IconButton(onClick = { vm.stop(); onClose() }) { Icon(SxIcons.Back, "Voltar", tint = Color.White) }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = ui.request?.title.orEmpty(),
@@ -177,12 +184,41 @@ fun AdaptivePlayerScreen(
                 }
             }
 
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                if (ui.isLive) {
+                    PlayerRoundButton("CH −", "Canal anterior") { scope.launch { vm.zap(-1) } }
+                } else {
+                    PlayerRoundButton("−10", "Voltar 10 segundos") { vm.seekRelative(-10_000L) }
+                }
+                IconButton(
+                    onClick = vm::togglePlayPause,
+                    modifier = Modifier.size(68.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                ) {
+                    val paused = pState.status == PlayerStatus.PAUSED
+                    Icon(
+                        if (paused) SxIcons.Play else SxIcons.Pause,
+                        if (paused) "Continuar" else "Pausar",
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                if (ui.isLive) {
+                    PlayerRoundButton("CH +", "Próximo canal") { scope.launch { vm.zap(+1) } }
+                } else {
+                    PlayerRoundButton("+10", "Avançar 10 segundos") { vm.seekRelative(+10_000L) }
+                }
+            }
+
             // Base: EPG / barra de progresso + botões
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, SlatePalette.Slate900.copy(alpha = 0.92f))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f))))
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -196,16 +232,21 @@ fun AdaptivePlayerScreen(
                 } else {
                     val dur = pState.durationMs.coerceAtLeast(1L)
                     if (pState.durationMs > 0L) {
+                        // Arrastar só move o marcador; o vídeo salta uma vez, ao soltar.
                         Slider(
-                            value = (pState.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
-                            onValueChange = { frac -> controller.seekTo((frac * dur).toLong()) },
+                            value = dragged ?: (pState.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
+                            onValueChange = { dragged = it },
+                            onValueChangeFinished = {
+                                dragged?.let { controller.seekTo((it * dur).toLong()) }
+                                dragged = null
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     Text(
-                        text = "${formatTime(pState.positionMs)} / ${formatTime(pState.durationMs)}",
+                        text = "${formatTime(dragged?.let { (it * dur).toLong() } ?: pState.positionMs)} / ${formatTime(pState.durationMs)}",
                         color = SlatePalette.Slate100,
                         fontSize = 12.sp,
                     )
@@ -215,16 +256,6 @@ fun AdaptivePlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(onClick = vm::togglePlayPause) {
-                        Text(if (pState.status == PlayerStatus.PAUSED) "Continuar" else "Pausar")
-                    }
-                    if (ui.isLive) {
-                        OutlinedButton(onClick = { scope.launch { vm.zap(-1) } }) { Text("CH −", color = SlatePalette.Slate50) }
-                        OutlinedButton(onClick = { scope.launch { vm.zap(+1) } }) { Text("CH +", color = SlatePalette.Slate50) }
-                    } else {
-                        OutlinedButton(onClick = { vm.seekRelative(-10_000L) }) { Text("-10s", color = SlatePalette.Slate50) }
-                        OutlinedButton(onClick = { vm.seekRelative(+10_000L) }) { Text("+10s", color = SlatePalette.Slate50) }
-                    }
                     OutlinedButton(onClick = vm::openTrackDialog) { Text("Áudio / Legendas", color = SlatePalette.Slate50) }
                     OutlinedButton(onClick = vm::cycleAspectMode) {
                         Text("Tela: ${adaptiveAspectLabel(pState.aspectMode)}", color = SlatePalette.Slate50)
@@ -242,13 +273,13 @@ fun AdaptivePlayerScreen(
 
         if (ui.trackDialogOpen) {
             Box(
-                modifier = Modifier.fillMaxSize().background(SlatePalette.Slate900.copy(alpha = 0.88f)),
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Card(
                     modifier = Modifier.padding(20.dp).widthIn(max = 480.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SlatePalette.Slate800),
+                    colors = CardDefaults.cardColors(containerColor = SxColors.Surface),
                 ) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Áudio e Legendas", color = SlatePalette.Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -284,13 +315,27 @@ fun AdaptivePlayerScreen(
     }
 }
 
+@Composable
+private fun PlayerRoundButton(label: String, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(54.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 private fun adaptiveAspectLabel(mode: AspectMode): String = when (mode) {
     AspectMode.FIT -> "Ajustar"
     AspectMode.ZOOM -> "Zoom"
     AspectMode.FILL -> "Preencher"
 }
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val h = totalSec / 3600L
     val m = (totalSec % 3600L) / 60L

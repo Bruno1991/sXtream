@@ -18,3 +18,7 @@ expect fun AdaptiveBackHandler(
 
 @Composable
 expect fun AdaptivePlayerFullscreenEffect(fullscreen: Boolean)
+
+/** Ícones das barras do sistema legíveis sobre o tema atual. */
+@Composable
+expect fun AdaptiveSystemBars(dark: Boolean)

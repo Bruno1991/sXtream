@@ -102,7 +102,8 @@ class LiveViewModel(
                 val categories = res.value.categories
                 val parental = session.parental.value
                 val locked = channels.filter { session.parentalPolicy.isItemLocked(it, parental) }.mapTo(HashSet()) { it.key }
-                val remembered = if (shown == null) session.lastCategory(MediaKind.LIVE) else _state.value.selectedCategoryId
+                val chosen = _state.value.selectedCategoryId
+                val remembered = if (shown == null) chosen ?: session.lastCategory(MediaKind.LIVE) else chosen
                 shown = session.viewKey(MediaKind.LIVE).copy(versions = listOf(res.value.version))
                 _state.update { current ->
                     current.copy(

@@ -1,27 +1,26 @@
 package com.saile.sxtream.ui.adaptive
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,190 +30,170 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.LiveChannel
+import com.saile.sxtream.core.model.MediaItem
+import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
+import com.saile.sxtream.core.model.PlaybackProgress
+import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.model.Series
+import com.saile.sxtream.feature.home.ResumeTarget
 import com.saile.sxtream.ui.design.AvatarImage
-import com.saile.sxtream.ui.design.SXtreamSpacing
 import com.saile.sxtream.ui.design.SXtreamTheme
+import com.saile.sxtream.ui.design.SxColors
+import com.saile.sxtream.ui.design.SxIcons
 import kotlinx.coroutines.launch
 
 /**
- * Interface adaptativa completa do sXtream para Celular, Tablet e Desktop (Compose Multiplatform).
- * - Compact (< 600 dp): NavigationBar inferior + chips de categoria + barra superior enxuta.
- * - Medium / Expanded (>= 600 dp): NavigationRail lateral + layout em 2 painéis.
+ * Interface do sXtream para celular, tablet e desktop.
+ * - Até 600 dp: barra superior (marca, busca, perfil) e barra inferior.
+ * - Acima disso: trilho lateral e categorias em coluna.
+ *
+ * As abas guardam rolagem e seleção ao ir para os detalhes ou para o player e voltar.
  */
 @Composable
 fun AdaptiveApp(
     deps: AdaptiveDependencies,
-    platformLabel: String,
     versionName: String,
 ) {
-    val account by deps.session.account.collectAsState()
     val activeProfile by deps.session.activeProfile.collectAsState()
     val scope = rememberCoroutineScope()
+    val savedScreens = rememberSaveableStateHolder()
 
     var darkTheme by remember { mutableStateOf(true) }
     var route by remember {
-        mutableStateOf<AdaptiveRoute>(
-            if (account == null) AdaptiveRoute.Onboarding else AdaptiveRoute.Profiles,
+        mutableStateOf(
+            when {
+                deps.session.account.value == null -> AdaptiveRoute.Onboarding
+                deps.session.profiles.value.size > 1 -> AdaptiveRoute.Profiles
+                else -> AdaptiveRoute.Main()
+            },
         )
     }
 
+    /** O player abre na hora; a programação e o próximo episódio chegam com ele já na tela. */
+    fun play(start: suspend () -> Unit) {
+        route = AdaptiveRoute.Player(returnRoute = route)
+        scope.launch { start() }
+    }
+
+    fun open(item: MediaItem, from: AdaptiveSection) {
+        when (item) {
+            is LiveChannel -> play { deps.player.playLive(item, emptyList()) }
+            is Movie, is Series -> route = AdaptiveRoute.Details(item, from)
+        }
+    }
+
+    fun resume(progress: PlaybackProgress) {
+        when (val target = deps.home.resumeTarget(progress)) {
+            is ResumeTarget.OfMovie -> play { deps.player.playMovie(target.movie, target.positionMs) }
+            is ResumeTarget.OfEpisode -> play {
+                deps.player.playEpisode(target.series, target.episode, null, target.positionMs)
+                deps.player.resolveNextEpisode()
+            }
+            null -> Unit
+        }
+    }
+
+    fun seeAll(kind: MediaKind, categoryId: String) {
+        when (kind) {
+            MediaKind.LIVE -> deps.live.selectCategory(categoryId)
+            MediaKind.VOD -> deps.movies.selectCategory(categoryId)
+            MediaKind.SERIES -> deps.series.selectCategory(categoryId)
+        }
+        route = AdaptiveRoute.Main(sectionOf(kind))
+    }
+
     SXtreamTheme(darkTheme = darkTheme) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
+        AdaptiveSystemBars(dark = darkTheme)
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val windowSize = classifyWindowWidth(maxWidth.value.toInt())
 
                 when (val current = route) {
-                    AdaptiveRoute.Onboarding -> {
-                        AdaptiveOnboardingScreen(
-                            vm = deps.onboarding,
-                            onAuthenticated = { route = AdaptiveRoute.Profiles },
-                        )
+                    AdaptiveRoute.Onboarding -> AdaptiveOnboardingScreen(
+                        vm = deps.onboarding,
+                        onAuthenticated = { route = AdaptiveRoute.Profiles },
+                    )
+
+                    AdaptiveRoute.Profiles -> AdaptiveProfilesScreen(
+                        vm = deps.profiles,
+                        onProfileSelected = {
+                            AdaptiveSection.entries.forEach(savedScreens::removeState)
+                            route = AdaptiveRoute.Main()
+                        },
+                    )
+
+                    is AdaptiveRoute.Details -> {
+                        val item = current.item
+                        savedScreens.SaveableStateProvider(item.key) {
+                            AdaptiveDetailsScreen(
+                                vm = deps.details,
+                                item = item,
+                                onPlayMovie = { movie, resumeMs -> play { deps.player.playMovie(movie, resumeMs) } },
+                                onPlayEpisode = { series, episode, next, resumeMs ->
+                                    play { deps.player.playEpisode(series, episode, next, resumeMs) }
+                                },
+                                onBack = {
+                                    savedScreens.removeState(item.key)
+                                    route = AdaptiveRoute.Main(current.returnSection)
+                                },
+                            )
+                        }
                     }
 
-                    AdaptiveRoute.Profiles -> {
-                        AdaptiveProfilesScreen(
-                            vm = deps.profiles,
-                            onProfileSelected = { route = AdaptiveRoute.Main(AdaptiveSection.HOME) },
-                        )
-                    }
-
-                    is AdaptiveRoute.MovieDetails -> {
-                        LaunchedEffect(current.movie.id) { deps.details.openMovie(current.movie) }
-                        AdaptiveDetailsScreen(
-                            vm = deps.details,
-                            onPlayMovie = { movie, resumeMs ->
-                                deps.player.playMovie(movie, resumeMs)
-                                route = AdaptiveRoute.Player(returnRoute = current)
-                            },
-                            onPlayEpisode = { _, _, _, _ -> },
-                            onBack = { route = AdaptiveRoute.Main(current.returnSection) },
-                        )
-                    }
-
-                    is AdaptiveRoute.SeriesDetails -> {
-                        LaunchedEffect(current.series.id) { deps.details.openSeries(current.series) }
-                        AdaptiveDetailsScreen(
-                            vm = deps.details,
-                            onPlayMovie = { _, _ -> },
-                            onPlayEpisode = { series, ep, nextEp, resumeMs ->
-                                deps.player.playEpisode(series, ep, nextEp, resumeMs)
-                                route = AdaptiveRoute.Player(returnRoute = current)
-                            },
-                            onBack = { route = AdaptiveRoute.Main(current.returnSection) },
-                        )
-                    }
-
-                    is AdaptiveRoute.Player -> {
-                        AdaptivePlayerScreen(
-                            vm = deps.player,
-                            controller = deps.playerController,
-                            onClose = { route = current.returnRoute },
-                        )
-                    }
+                    is AdaptiveRoute.Player -> AdaptivePlayerScreen(
+                        vm = deps.player,
+                        controller = deps.playerController,
+                        onClose = { route = current.returnRoute },
+                    )
 
                     is AdaptiveRoute.Main -> {
+                        val section = current.section
+                        AdaptiveBackHandler(enabled = section != AdaptiveSection.HOME) { route = AdaptiveRoute.Main() }
+
                         AdaptiveMainShell(
-                            section = current.section,
-                            windowSize = windowSize,
-                            activeProfileName = activeProfile.name,
-                            activeProfileAvatar = activeProfile.avatar,
+                            section = section,
+                            compact = windowSize == AdaptiveWindowSize.COMPACT,
+                            profile = activeProfile,
                             onSelectSection = { route = AdaptiveRoute.Main(it) },
                             onOpenProfiles = { route = AdaptiveRoute.Profiles },
-                            onBrandHome = { route = AdaptiveRoute.Main(AdaptiveSection.HOME) },
                         ) {
-                            when (current.section) {
-                                AdaptiveSection.HOME -> {
-                                    AdaptiveHomeScreen(
+                            savedScreens.SaveableStateProvider(section) {
+                                when (section) {
+                                    AdaptiveSection.HOME -> AdaptiveHomeScreen(
                                         vm = deps.home,
-                                        onOpenLive = { ch, list ->
-                                            scope.launch {
-                                                deps.player.playLive(ch, list)
-                                                route = AdaptiveRoute.Player(returnRoute = current)
-                                            }
-                                        },
-                                        onOpenMovie = { route = AdaptiveRoute.MovieDetails(it, AdaptiveSection.HOME) },
-                                        onOpenSeries = { route = AdaptiveRoute.SeriesDetails(it, AdaptiveSection.HOME) },
+                                        onOpen = { open(it, section) },
+                                        onResume = ::resume,
+                                        onSeeAll = ::seeAll,
                                     )
-                                }
 
-                                AdaptiveSection.LIVE -> {
-                                    AdaptiveLiveScreen(
+                                    AdaptiveSection.LIVE -> AdaptiveLiveScreen(
                                         vm = deps.live,
                                         windowSize = windowSize,
-                                        onPlayChannel = { ch, list ->
-                                            scope.launch {
-                                                deps.player.playLive(ch, list)
-                                                route = AdaptiveRoute.Player(returnRoute = current)
-                                            }
-                                        },
+                                        onPlayChannel = { channel, list -> play { deps.player.playLive(channel, list) } },
                                     )
-                                }
 
-                                AdaptiveSection.MOVIES -> {
-                                    AdaptiveMoviesScreen(
-                                        vm = deps.movies,
-                                        windowSize = windowSize,
-                                        onOpenMovie = { route = AdaptiveRoute.MovieDetails(it, AdaptiveSection.MOVIES) },
-                                    )
-                                }
+                                    AdaptiveSection.MOVIES -> AdaptiveCatalogScreen(deps.movies, windowSize) { open(it, section) }
+                                    AdaptiveSection.SERIES -> AdaptiveCatalogScreen(deps.series, windowSize) { open(it, section) }
 
-                                AdaptiveSection.SERIES -> {
-                                    AdaptiveSeriesScreen(
-                                        vm = deps.series,
-                                        windowSize = windowSize,
-                                        onOpenSeries = { route = AdaptiveRoute.SeriesDetails(it, AdaptiveSection.SERIES) },
-                                    )
-                                }
-
-                                AdaptiveSection.FAVORITES -> {
-                                    val favs = remember(activeProfile.id, current) {
-                                        deps.session.userData.getFavorites(activeProfile.id)
-                                    }
-                                    AdaptiveFavoritesScreen(
-                                        favorites = favs,
-                                        onOpenFavorite = { fav ->
-                                            when (val resolved = deps.home.resolveMediaItem(fav.kind, fav.itemId)) {
-                                                is Movie -> route = AdaptiveRoute.MovieDetails(resolved, AdaptiveSection.FAVORITES)
-                                                is Series -> route = AdaptiveRoute.SeriesDetails(resolved, AdaptiveSection.FAVORITES)
-                                                is LiveChannel -> scope.launch {
-                                                    deps.player.playLive(resolved, listOf(resolved))
-                                                    route = AdaptiveRoute.Player(returnRoute = current)
-                                                }
-                                                null -> Unit
-                                            }
-                                        },
-                                    )
-                                }
-
-                                AdaptiveSection.SEARCH -> {
-                                    AdaptiveSearchScreen(
+                                    AdaptiveSection.SEARCH -> AdaptiveSearchScreen(
                                         vm = deps.search,
-                                        onOpenLive = { ch ->
-                                            scope.launch {
-                                                deps.player.playLive(ch, listOf(ch))
-                                                route = AdaptiveRoute.Player(returnRoute = current)
-                                            }
-                                        },
-                                        onOpenMovie = { route = AdaptiveRoute.MovieDetails(it, AdaptiveSection.SEARCH) },
-                                        onOpenSeries = { route = AdaptiveRoute.SeriesDetails(it, AdaptiveSection.SEARCH) },
+                                        onOpen = { open(it, section) },
+                                        onBack = { route = AdaptiveRoute.Main() },
                                     )
-                                }
 
-                                AdaptiveSection.SETTINGS -> {
-                                    AdaptiveSettingsScreen(
+                                    AdaptiveSection.ACCOUNT -> AdaptiveSettingsScreen(
                                         vm = deps.settings,
                                         versionName = versionName,
                                         darkTheme = darkTheme,
@@ -230,201 +209,118 @@ fun AdaptiveApp(
             }
         }
     }
+
+    // Vencimento, conexões e formatos aceitos: uma consulta pequena ao abrir o app.
+    LaunchedEffect(Unit) { deps.settings.refreshAccountInfo() }
 }
 
 @Composable
 private fun AdaptiveMainShell(
     section: AdaptiveSection,
-    windowSize: AdaptiveWindowSize,
-    activeProfileName: String,
-    activeProfileAvatar: AvatarId,
+    compact: Boolean,
+    profile: Profile,
     onSelectSection: (AdaptiveSection) -> Unit,
     onOpenProfiles: () -> Unit,
-    onBrandHome: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val compactBottomItems = listOf(
-        AdaptiveSection.HOME,
-        AdaptiveSection.LIVE,
-        AdaptiveSection.MOVIES,
-        AdaptiveSection.SERIES,
-        AdaptiveSection.FAVORITES,
-    )
-
-    if (windowSize == AdaptiveWindowSize.COMPACT) {
-        Scaffold(
-            topBar = {
-                AdaptiveTopHeader(
-                    activeProfileName = activeProfileName,
-                    activeProfileAvatar = activeProfileAvatar,
-                    section = section,
-                    showCompactActions = true,
-                    onOpenProfiles = onOpenProfiles,
-                    onBrandHome = onBrandHome,
-                    onSelectSection = onSelectSection,
-                )
-            },
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    compactBottomItems.forEach { item ->
-                        NavigationBarItem(
-                            selected = item == section,
-                            onClick = { onSelectSection(item) },
-                            icon = { Text(sectionGlyph(item), fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-                            label = { Text(item.shortLabel, fontSize = 11.sp) },
-                        )
+    if (compact) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            // A busca usa o topo inteiro para o campo de texto.
+            if (section != AdaptiveSection.SEARCH) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AdaptiveBrand(Modifier.weight(1f))
+                    IconButton(onClick = { onSelectSection(AdaptiveSection.SEARCH) }) {
+                        Icon(SxIcons.Search, "Buscar", tint = MaterialTheme.colorScheme.onBackground)
                     }
+                    AdaptiveProfileButton(profile, onOpenProfiles)
                 }
-            },
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                content()
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .navigationBarsPadding()
+                    .height(60.dp),
+            ) {
+                AdaptiveSection.entries.filter { it != AdaptiveSection.SEARCH }.forEach { item ->
+                    AdaptiveNavItem(item, item == section, Modifier.weight(1f).fillMaxHeight()) { onSelectSection(item) }
+                }
             }
         }
     } else {
-        Row(modifier = Modifier.fillMaxSize()) {
-            NavigationRail(
-                containerColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxHeight().statusBarsPadding(),
-            ) {
-                AdaptiveSection.entries.forEach { item ->
-                    NavigationRailItem(
-                        selected = item == section,
-                        onClick = { onSelectSection(item) },
-                        icon = { Text(sectionGlyph(item), fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-                        label = { Text(item.shortLabel, fontSize = 11.sp) },
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                AdaptiveTopHeader(
-                    activeProfileName = activeProfileName,
-                    activeProfileAvatar = activeProfileAvatar,
-                    section = section,
-                    showCompactActions = false,
-                    onOpenProfiles = onOpenProfiles,
-                    onBrandHome = onBrandHome,
-                    onSelectSection = onSelectSection,
-                )
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    content()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdaptiveTopHeader(
-    activeProfileName: String,
-    activeProfileAvatar: AvatarId,
-    section: AdaptiveSection,
-    showCompactActions: Boolean,
-    onOpenProfiles: () -> Unit,
-    onBrandHome: () -> Unit,
-    onSelectSection: (AdaptiveSection) -> Unit,
-) {
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Avatar à esquerda (leva para Perfis) + texto sXtream (leva para Início), sem logo de imagem
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AvatarImage(
-                    avatar = activeProfileAvatar,
-                    contentDescription = activeProfileName,
-                    modifier = Modifier.size(34.dp).clickable(onClick = onOpenProfiles),
-                )
-                Text(
-                    text = "sXtream",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.clickable(onClick = onBrandHome),
-                )
-                if (!showCompactActions) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = section.label,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp,
-                    )
-                }
-            }
-
-            if (showCompactActions) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AdaptiveChipButton(
-                        label = "Busca",
-                        selected = section == AdaptiveSection.SEARCH,
-                        onClick = { onSelectSection(AdaptiveSection.SEARCH) },
-                    )
-                    AdaptiveChipButton(
-                        label = "Ajustes",
-                        selected = section == AdaptiveSection.SETTINGS,
-                        onClick = { onSelectSection(AdaptiveSection.SETTINGS) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun sectionGlyph(section: AdaptiveSection): String = when (section) {
-    AdaptiveSection.HOME -> "⌂"
-    AdaptiveSection.LIVE -> "TV"
-    AdaptiveSection.MOVIES -> "▶"
-    AdaptiveSection.SERIES -> "▤"
-    AdaptiveSection.FAVORITES -> "★"
-    AdaptiveSection.SEARCH -> "⌕"
-    AdaptiveSection.SETTINGS -> "⚙"
-}
-
-/** Sobrecarga leve mantida para o bootstrap Desktop antes da integração VLCJ/DPAPI na Fase 4. */
-@Composable
-fun AdaptiveApp(platformLabel: String, versionName: String) {
-    var darkTheme by remember { mutableStateOf(true) }
-    SXtreamTheme(darkTheme = darkTheme) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
+        Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(SXtreamSpacing.Lg),
-                verticalArrangement = Arrangement.spacedBy(SXtreamSpacing.Md, Alignment.CenterVertically),
+                    .width(88.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .navigationBarsPadding()
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = "sXtream",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "$platformLabel · v$versionName",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Card {
-                    Column(
-                        modifier = Modifier.padding(SXtreamSpacing.Md),
-                        verticalArrangement = Arrangement.spacedBy(SXtreamSpacing.Sm),
-                    ) {
-                        Text("Pronto para integração Desktop (Fase 4)", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { darkTheme = !darkTheme }) {
-                            Text(if (darkTheme) "Alternar para claro" else "Alternar para escuro")
-                        }
+                AdaptiveProfileButton(profile, onOpenProfiles)
+                AdaptiveSection.entries.forEach { item ->
+                    // Com o aparelho deitado sobra pouca altura: os itens encolhem em vez de sumir.
+                    AdaptiveNavItem(item, item == section, Modifier.fillMaxWidth().weight(1f, fill = false).height(64.dp)) {
+                        onSelectSection(item)
                     }
                 }
             }
+            Box(modifier = Modifier.weight(1f).fillMaxHeight().navigationBarsPadding()) { content() }
+        }
+    }
+}
+
+@Composable
+fun AdaptiveBrand(modifier: Modifier = Modifier) {
+    Text(
+        text = "sXtream",
+        style = TextStyle(brush = SxColors.BrandBrush, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun AdaptiveProfileButton(profile: Profile, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Trocar de perfil", role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AvatarImage(
+            avatar = profile.avatar,
+            contentDescription = "Perfil ${profile.name}",
+            modifier = Modifier.size(34.dp),
+            shape = CircleShape,
+        )
+    }
+}
+
+@Composable
+private fun AdaptiveNavItem(
+    section: AdaptiveSection,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(modifier = modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)) {
+        if (selected) {
+            Box(Modifier.align(Alignment.TopCenter).size(width = 28.dp, height = 3.dp).background(color, CircleShape))
+        }
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(section.icon, null, tint = color, modifier = Modifier.size(22.dp))
+            Text(section.label, color = color, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
         }
     }
 }

@@ -21,6 +21,9 @@ internal class FakePanel {
 
     /** Segura as respostas de listas até o teste liberar (painel lento). */
     @Volatile var gate: CompletableDeferred<Unit>? = null
+
+    /** Segura só a lista completa de filmes (a da categoria responde normalmente). */
+    @Volatile var fullVodGate: CompletableDeferred<Unit>? = null
     val listRequests = AtomicInteger()
 
     private val server: EmbeddedServer<*, *> = embeddedServer(CIO, host = "127.0.0.1", port = port) {
@@ -30,6 +33,8 @@ internal class FakePanel {
                     listRequests.incrementAndGet()
                     gate?.await()
                 }
+                val category = call.request.queryParameters["category_id"]
+                if (call.request.queryParameters["action"] == "get_vod_streams" && category == null) fullVodGate?.await()
                 val body = when (call.request.queryParameters["action"]) {
                     null -> AUTH
                     "get_live_categories" -> liveCategories

@@ -1,16 +1,16 @@
 package com.saile.sxtream.ui.adaptive
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,37 +19,51 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.Category
-import com.saile.sxtream.core.model.Favorite
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
-import com.saile.sxtream.core.model.Movie
-import com.saile.sxtream.core.model.Series
+import com.saile.sxtream.core.model.Quality
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.ViewMode
+import com.saile.sxtream.feature.live.LiveUiState
 import com.saile.sxtream.feature.live.LiveViewModel
-import com.saile.sxtream.feature.movies.MoviesViewModel
-import com.saile.sxtream.feature.series.SeriesViewModel
-import com.saile.sxtream.ui.design.SlatePalette
+import com.saile.sxtream.feature.onboarding.CategoryGridState
+import com.saile.sxtream.feature.onboarding.CategoryGridViewModel
+import com.saile.sxtream.feature.onboarding.MY_LIST_CATEGORY
+import com.saile.sxtream.ui.design.SxColors
+import com.saile.sxtream.ui.design.SxIcons
 import kotlinx.coroutines.launch
 
+private val ListPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)
+private val ItemSpacing = Arrangement.spacedBy(10.dp)
+
+/** Canais: lista inteira em memória, com filtro por categoria e texto na própria tela. */
 @Composable
 fun AdaptiveLiveScreen(
     vm: LiveViewModel,
@@ -59,175 +73,84 @@ fun AdaptiveLiveScreen(
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        vm.load(false)
+        vm.load()
         vm.keepUpdated()
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Barra de controles + EPG ao vivo
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val now = state.focusedEpg.current
-                val next = state.focusedEpg.next
-                Text(
-                    text = now?.title?.let { "Agora: $it" } ?: "Canais ao vivo (${state.visibleItems.size})",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (next != null) {
-                    Text(
-                        text = "A seguir: ${next.title}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AdaptiveChipButton(
-                        label = if (state.layoutMode == ViewMode.GRID) "Lista" else "Grade",
-                        selected = false,
-                        onClick = vm::toggleLayout,
-                    )
-                    AdaptiveChipButton(
-                        label = adaptiveSortLabel(state.sortOrder),
-                        selected = false,
-                        onClick = { vm.setSortOrder(nextAdaptiveSort(state.sortOrder)) },
-                    )
-                    AdaptiveChipButton(
-                        label = "Atualizar",
-                        selected = false,
-                        onClick = { scope.launch { vm.load(true) } },
-                    )
-                }
-            }
-        }
-
-        if (windowSize == AdaptiveWindowSize.COMPACT) {
-            AdaptiveCategoryChipsRow(
-                categories = state.categories,
-                selectedId = state.selectedCategoryId,
-                onSelect = vm::selectCategory,
+    CategoryLayout(windowSize, state.categories, state.selectedCategoryId, vm::selectCategory) {
+        Column(Modifier.fillMaxSize()) {
+            AdaptiveSearchField(
+                value = state.query,
+                onValueChange = vm::onQueryChange,
+                placeholder = "Buscar canal",
+                modifier = Modifier.padding(horizontal = 14.dp),
             )
-            AdaptiveLiveContent(
-                items = state.visibleItems,
+            ListToolbar(
+                count = if (state.allItems.isEmpty()) "" else "${state.visibleItems.size} canais",
+                sortOrder = state.sortOrder,
                 layoutMode = state.layoutMode,
-                favoriteKeys = state.favoriteKeys,
-                isLocked = vm::isChannelLocked,
-                onToggleFavorite = vm::toggleFavorite,
-                onPlay = { ch ->
-                    scope.launch { vm.onFocusChannel(ch) }
-                    onPlayChannel(ch, state.visibleItems)
-                },
-                modifier = Modifier.weight(1f),
+                onSort = vm::setSortOrder,
+                onToggleLayout = vm::toggleLayout,
             )
-        } else {
-            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AdaptiveCategoryRail(
-                    categories = state.categories,
-                    selectedId = state.selectedCategoryId,
-                    onSelect = vm::selectCategory,
-                    modifier = Modifier.width(220.dp).fillMaxHeight(),
-                )
-                AdaptiveLiveContent(
-                    items = state.visibleItems,
-                    layoutMode = state.layoutMode,
-                    favoriteKeys = state.favoriteKeys,
-                    isLocked = vm::isChannelLocked,
-                    onToggleFavorite = vm::toggleFavorite,
-                    onPlay = { ch ->
-                        scope.launch { vm.onFocusChannel(ch) }
-                        onPlayChannel(ch, state.visibleItems)
+            val error = state.error
+            when {
+                state.loading && state.allItems.isEmpty() -> RowsSkeleton()
+                error != null && state.allItems.isEmpty() ->
+                    AdaptiveMessage(error, actionLabel = "Tentar novamente") { scope.launch { vm.load(true) } }
+                state.visibleItems.isEmpty() -> AdaptiveMessage(
+                    if (state.selectedCategoryId == MY_LIST_CATEGORY && state.query.isBlank()) {
+                        "Toque na estrela de um canal para guardá-lo aqui."
+                    } else {
+                        "Nenhum canal encontrado."
                     },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
+                else -> key(state.selectedCategoryId, state.query) {
+                    LiveItems(state, vm::toggleFavorite) { onPlayChannel(it, state.visibleItems) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun AdaptiveLiveContent(
-    items: List<LiveChannel>,
-    layoutMode: ViewMode,
-    favoriteKeys: Set<String>,
-    isLocked: (LiveChannel) -> Boolean,
+private fun LiveItems(
+    state: LiveUiState,
     onToggleFavorite: (LiveChannel) -> Unit,
     onPlay: (LiveChannel) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    if (layoutMode == ViewMode.LIST) {
+    if (state.layoutMode == ViewMode.LIST) {
         LazyColumn(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            state = rememberLazyListState(),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = ListPadding,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(items, key = { it.key }) { ch ->
-                val locked = isLocked(ch)
-                val fav = ch.key in favoriteKeys
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { if (!locked) onPlay(ch) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AdaptivePoster(
-                            url = ch.iconUrl,
-                            title = ch.title,
-                            modifier = Modifier.size(52.dp),
-                            cornerRadius = 8.dp,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (ch.num > 0) "${ch.num} · ${ch.title}" else ch.title,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (locked) {
-                                Text("Bloqueado pelo controle parental", color = SlatePalette.Danger, fontSize = 12.sp)
-                            } else if (ch.quality.name != "NONE") {
-                                Text(ch.quality.name.replace("_", " "), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            }
-                        }
-                        AdaptiveChipButton(
-                            label = if (fav) "★" else "☆",
-                            selected = fav,
-                            onClick = { onToggleFavorite(ch) },
-                        )
-                    }
-                }
+            items(state.visibleItems, key = { it.key }, contentType = { "canal" }) { channel ->
+                LiveRow(
+                    channel = channel,
+                    favorite = channel.key in state.favoriteKeys,
+                    locked = channel.key in state.lockedKeys,
+                    onToggleFavorite = { onToggleFavorite(channel) },
+                    onClick = { onPlay(channel) },
+                )
             }
         }
     } else {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 136.dp),
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            columns = GridCells.Adaptive(minSize = 104.dp),
+            state = rememberLazyGridState(),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = ListPadding,
+            horizontalArrangement = ItemSpacing,
+            verticalArrangement = ItemSpacing,
         ) {
-            items(items, key = { it.key }) { ch ->
-                val locked = isLocked(ch)
+            items(state.visibleItems, key = { it.key }, contentType = { "canal" }) { channel ->
                 AdaptiveMediaCard(
-                    item = ch,
-                    onClick = { if (!locked) onPlay(ch) },
+                    title = channel.title,
+                    iconUrl = channel.iconUrl,
+                    kind = channel.kind,
+                    locked = channel.key in state.lockedKeys,
+                    onClick = { onPlay(channel) },
                 )
             }
         }
@@ -235,200 +158,123 @@ private fun AdaptiveLiveContent(
 }
 
 @Composable
-fun AdaptiveMoviesScreen(
-    vm: MoviesViewModel,
-    windowSize: AdaptiveWindowSize,
-    onOpenMovie: (Movie) -> Unit,
+private fun LiveRow(
+    channel: LiveChannel,
+    favorite: Boolean,
+    locked: Boolean,
+    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit,
 ) {
-    val state by vm.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        vm.load(false)
-        vm.keepUpdated()
+    val detail = when {
+        locked -> "Bloqueado pelo controle parental"
+        else -> listOfNotNull(
+            if (channel.num > 0) "Canal ${channel.num}" else null,
+            if (channel.quality != Quality.NONE) channel.quality.name.substringAfter('_') else null,
+        ).joinToString(" · ")
     }
-
-    AdaptiveCatalogScaffold(
-        title = "Filmes (${state.visibleItems.size})",
-        windowSize = windowSize,
-        categories = state.categories,
-        selectedCategoryId = state.selectedCategoryId,
-        layoutMode = state.layoutMode,
-        sortOrder = state.sortOrder,
-        onSelectCategory = vm::selectCategory,
-        onToggleLayout = vm::toggleLayout,
-        onCycleSort = { vm.setSortOrder(nextAdaptiveSort(state.sortOrder)) },
-        onRefresh = { scope.launch { vm.load(true) } },
-        items = state.visibleItems,
-        onItemClick = onOpenMovie,
-    )
-}
-
-@Composable
-fun AdaptiveSeriesScreen(
-    vm: SeriesViewModel,
-    windowSize: AdaptiveWindowSize,
-    onOpenSeries: (Series) -> Unit,
-) {
-    val state by vm.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        vm.load(false)
-        vm.keepUpdated()
-    }
-
-    AdaptiveCatalogScaffold(
-        title = "Séries (${state.visibleItems.size})",
-        windowSize = windowSize,
-        categories = state.categories,
-        selectedCategoryId = state.selectedCategoryId,
-        layoutMode = state.layoutMode,
-        sortOrder = state.sortOrder,
-        onSelectCategory = vm::selectCategory,
-        onToggleLayout = vm::toggleLayout,
-        onCycleSort = { vm.setSortOrder(nextAdaptiveSort(state.sortOrder)) },
-        onRefresh = { scope.launch { vm.load(true) } },
-        items = state.visibleItems,
-        onItemClick = onOpenSeries,
-    )
-}
-
-@Composable
-fun AdaptiveFavoritesScreen(
-    favorites: List<Favorite>,
-    onOpenFavorite: (Favorite) -> Unit,
-) {
-    if (favorites.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("Nenhum favorito salvo neste perfil.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 132.dp),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(enabled = !locked, onClick = onClick)
+            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(favorites, key = { it.itemKey }) { fav ->
-            Card(
-                modifier = Modifier.clickable { onOpenFavorite(fav) },
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Column(modifier = Modifier.padding(8.dp)) {
-                    AdaptivePoster(
-                        url = fav.iconUrl,
-                        title = fav.title,
-                        modifier = Modifier.fillMaxWidth().height(166.dp),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = fav.title,
-                        fontSize = 13.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T : MediaItem> AdaptiveCatalogScaffold(
-    title: String,
-    windowSize: AdaptiveWindowSize,
-    categories: List<Category>,
-    selectedCategoryId: String?,
-    layoutMode: ViewMode,
-    sortOrder: SortOrder,
-    onSelectCategory: (String?) -> Unit,
-    onToggleLayout: () -> Unit,
-    onCycleSort: () -> Unit,
-    onRefresh: () -> Unit,
-    items: List<T>,
-    onItemClick: (T) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AdaptiveChipButton(label = if (layoutMode == ViewMode.GRID) "Lista" else "Grade", selected = false, onClick = onToggleLayout)
-                AdaptiveChipButton(label = adaptiveSortLabel(sortOrder), selected = false, onClick = onCycleSort)
-                AdaptiveChipButton(label = "Atualizar", selected = false, onClick = onRefresh)
-            }
-        }
-
-        if (windowSize == AdaptiveWindowSize.COMPACT) {
-            AdaptiveCategoryChipsRow(categories, selectedCategoryId, onSelectCategory)
-            AdaptiveCatalogItems(items, layoutMode, onItemClick, Modifier.weight(1f))
+        AdaptivePoster(channel.iconUrl, channel.title, Modifier.size(48.dp), contentScale = ContentScale.Fit)
+        TitleAndDetail(channel.title, detail, Modifier.weight(1f))
+        if (locked) {
+            Icon(SxIcons.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
         } else {
-            Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AdaptiveCategoryRail(categories, selectedCategoryId, onSelectCategory, Modifier.width(220.dp).fillMaxHeight())
-                AdaptiveCatalogItems(items, layoutMode, onItemClick, Modifier.weight(1f).fillMaxHeight())
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    if (favorite) SxIcons.StarFilled else SxIcons.Star,
+                    if (favorite) "Tirar ${channel.title} da minha lista" else "Pôr ${channel.title} na minha lista",
+                    tint = if (favorite) SxColors.Star else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Filmes ou séries: só os títulos da categoria aberta são lidos do banco. */
+@Composable
+fun <T : MediaItem> AdaptiveCatalogScreen(
+    vm: CategoryGridViewModel<T>,
+    windowSize: AdaptiveWindowSize,
+    onOpen: (T) -> Unit,
+) {
+    val state by vm.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        vm.load()
+        vm.keepUpdated()
+    }
+
+    CategoryLayout(windowSize, state.categories, state.selectedCategoryId, vm::selectCategory) {
+        Column(Modifier.fillMaxSize()) {
+            ListToolbar(
+                count = if (state.visibleItems.isEmpty()) "" else "${state.visibleItems.size} títulos",
+                sortOrder = state.sortOrder,
+                layoutMode = state.layoutMode,
+                onSort = vm::setSortOrder,
+                onToggleLayout = vm::toggleLayout,
+            )
+            val error = state.error
+            val columns = if (windowSize == AdaptiveWindowSize.COMPACT) GridCells.Fixed(3) else GridCells.Adaptive(140.dp)
+            when {
+                state.itemsLoading || (state.loading && state.visibleItems.isEmpty()) -> GridSkeleton(columns)
+                error != null && state.visibleItems.isEmpty() ->
+                    AdaptiveMessage(error, actionLabel = "Tentar novamente") { scope.launch { vm.load(true) } }
+                state.visibleItems.isEmpty() -> AdaptiveMessage(
+                    if (state.selectedCategoryId == MY_LIST_CATEGORY) {
+                        "Sua lista está vazia. Abra um título e toque em Minha lista."
+                    } else {
+                        "Nada nesta categoria."
+                    },
+                )
+                else -> key(state.selectedCategoryId) { CatalogItems(state, columns, onOpen) }
             }
         }
     }
 }
 
 @Composable
-private fun <T : MediaItem> AdaptiveCatalogItems(
-    items: List<T>,
-    layoutMode: ViewMode,
-    onItemClick: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (layoutMode == ViewMode.GRID) {
+private fun <T : MediaItem> CatalogItems(state: CategoryGridState<T>, columns: GridCells, onOpen: (T) -> Unit) {
+    if (state.layoutMode == ViewMode.GRID) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 132.dp),
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            columns = columns,
+            state = rememberLazyGridState(),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = ListPadding,
+            horizontalArrangement = ItemSpacing,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(items, key = { it.key }) { item ->
-                AdaptiveMediaCard(item = item, onClick = { onItemClick(item) })
+            items(state.visibleItems, key = { it.key }, contentType = { "capa" }) { item ->
+                AdaptiveMediaCard(item.title, item.iconUrl, item.kind, onClick = { onOpen(item) })
             }
         }
     } else {
         LazyColumn(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            state = rememberLazyListState(),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = ListPadding,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(items, key = { it.key }) { item ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onItemClick(item) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            items(state.visibleItems, key = { it.key }, contentType = { "linha" }) { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { onOpen(item) }
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AdaptivePoster(
-                            url = item.iconUrl,
-                            title = item.title,
-                            modifier = Modifier.size(width = 48.dp, height = 68.dp),
-                            cornerRadius = 8.dp,
-                        )
-                        Text(
-                            text = item.title,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    AdaptivePoster(item.iconUrl, item.title, Modifier.size(width = 46.dp, height = 68.dp), cornerRadius = 8.dp)
+                    TitleAndDetail(item.title, "", Modifier.weight(1f))
                 }
             }
         }
@@ -436,59 +282,168 @@ private fun <T : MediaItem> AdaptiveCatalogItems(
 }
 
 @Composable
-private fun AdaptiveCategoryChipsRow(
+private fun TitleAndDetail(title: String, detail: String, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            maxLines = if (detail.isEmpty()) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (detail.isNotEmpty()) {
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Categorias em fita (celular) ou em coluna (telas largas). */
+@Composable
+private fun CategoryLayout(
+    windowSize: AdaptiveWindowSize,
     categories: List<Category>,
     selectedId: String?,
     onSelect: (String?) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "cat_all") {
-            AdaptiveChipButton(label = "Todos", selected = selectedId == null, onClick = { onSelect(null) })
+    val entries: List<Pair<String?, String>> =
+        listOf(MY_LIST_CATEGORY to "★ Minha lista", null to "Todos") + categories.map { it.id to it.title }
+    val listState = rememberLazyListState()
+    val selectedIndex = entries.indexOfFirst { it.first == selectedId }
+    // Ao abrir (ou vir de "Ver tudo"), a categoria atual aparece na fita.
+    LaunchedEffect(selectedIndex, entries.size) {
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val fullyVisible = visible.any {
+            it.index == selectedIndex && it.offset >= 0 && it.offset + it.size <= listState.layoutInfo.viewportEndOffset
         }
-        items(categories, key = { "cat_${it.id}" }) { cat ->
-            AdaptiveChipButton(label = cat.title, selected = selectedId == cat.id, onClick = { onSelect(cat.id) })
+        if (selectedIndex >= 0 && !fullyVisible) listState.scrollToItem((selectedIndex - 1).coerceAtLeast(0))
+    }
+
+    if (windowSize == AdaptiveWindowSize.COMPACT) {
+        Column(Modifier.fillMaxSize()) {
+            LazyRow(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(entries, key = { it.first.orEmpty() }) { (id, label) ->
+                    AdaptiveChipButton(label, selected = id == selectedId, onClick = { onSelect(id) })
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        }
+    } else {
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.width(220.dp).fillMaxHeight(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(entries, key = { it.first.orEmpty() }) { (id, label) ->
+                    AdaptiveChipButton(label, selected = id == selectedId, onClick = { onSelect(id) }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp)) { content() }
         }
     }
 }
 
 @Composable
-private fun AdaptiveCategoryRail(
-    categories: List<Category>,
-    selectedId: String?,
-    onSelect: (String?) -> Unit,
-    modifier: Modifier = Modifier,
+private fun ListToolbar(
+    count: String,
+    sortOrder: SortOrder,
+    layoutMode: ViewMode,
+    onSort: (SortOrder) -> Unit,
+    onToggleLayout: () -> Unit,
 ) {
-    LazyColumn(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(bottom = 12.dp),
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "cat_all") {
-            AdaptiveChipButton(
-                label = "Todos",
-                selected = selectedId == null,
-                onClick = { onSelect(null) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        Text(count, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        val orders = SortOrder.entries
+        TextButton(onClick = { onSort(orders[(sortOrder.ordinal + 1) % orders.size]) }) {
+            Text("Ordem: ${sortLabel(sortOrder)}", fontSize = 12.sp)
         }
-        items(categories, key = { "cat_${it.id}" }) { cat ->
-            AdaptiveChipButton(
-                label = cat.title,
-                selected = selectedId == cat.id,
-                onClick = { onSelect(cat.id) },
-                modifier = Modifier.fillMaxWidth(),
+        IconButton(onClick = onToggleLayout) {
+            Icon(
+                if (layoutMode == ViewMode.GRID) SxIcons.Rows else SxIcons.Grid,
+                if (layoutMode == ViewMode.GRID) "Ver em lista" else "Ver em grade",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
 }
 
-private fun adaptiveSortLabel(order: SortOrder): String = when (order) {
+fun sortLabel(order: SortOrder): String = when (order) {
     SortOrder.PANEL -> "Painel"
     SortOrder.NAME -> "A–Z"
     SortOrder.RECENT -> "Recentes"
 }
 
-private fun nextAdaptiveSort(order: SortOrder): SortOrder {
-    val list = SortOrder.entries
-    return list[(list.indexOf(order) + 1) % list.size]
+/** Campo de busca em pílula; [modifier] vale para o campo inteiro e [inputModifier] para o texto (foco). */
+@Composable
+fun AdaptiveSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.surface)
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(SxIcons.Search, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
+            cursorBrush = SolidColor(colors.primary),
+            modifier = inputModifier.weight(1f).padding(vertical = 14.dp),
+            decorationBox = { field ->
+                if (value.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, fontSize = 15.sp, maxLines = 1)
+                field()
+            },
+        )
+        // Espaço sempre reservado: o campo não muda de tamanho ao digitar.
+        Box(Modifier.size(48.dp)) {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(SxIcons.Close, "Limpar busca", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowsSkeleton() {
+    Column(Modifier.padding(horizontal = 14.dp).skeletonPulse(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(8) { AdaptiveSkeleton(Modifier.fillMaxWidth().aspectRatio(6f)) }
+    }
+}
+
+@Composable
+private fun GridSkeleton(columns: GridCells) {
+    LazyVerticalGrid(
+        columns = columns,
+        modifier = Modifier.fillMaxSize().skeletonPulse(),
+        contentPadding = ListPadding,
+        horizontalArrangement = ItemSpacing,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        userScrollEnabled = false,
+    ) {
+        items(12) { AdaptiveSkeleton(Modifier.aspectRatio(2f / 3f)) }
+    }
 }

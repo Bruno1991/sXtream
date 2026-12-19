@@ -46,3 +46,6 @@ actual fun AdaptiveBackHandler(
 
 @Composable
 actual fun AdaptivePlayerFullscreenEffect(fullscreen: Boolean) = Unit
+
+@Composable
+actual fun AdaptiveSystemBars(dark: Boolean) = Unit

@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,6 +64,17 @@ actual fun AdaptivePlayerFullscreenEffect(fullscreen: Boolean) {
                 insets.show(WindowInsetsCompat.Type.systemBars())
                 activity.requestedOrientation = prevOrientation
             }
+        }
+    }
+}
+
+@Composable
+actual fun AdaptiveSystemBars(dark: Boolean) {
+    val activity = LocalContext.current.findActivity() ?: return
+    LaunchedEffect(dark) {
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).run {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
         }
     }
 }

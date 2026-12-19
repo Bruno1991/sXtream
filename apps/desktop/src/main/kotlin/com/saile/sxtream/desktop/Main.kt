@@ -80,7 +80,6 @@ fun main() {
         ) {
             AdaptiveApp(
                 deps = deps,
-                platformLabel = "Desktop",
                 versionName = versionName,
             )
         }

@@ -60,6 +60,13 @@ extensions.configure<ApplicationExtension> {
             isMinifyEnabled = false
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
+        // Mesmo código da release (não depurável, com perfil de base do Compose), assinado com a chave de debug:
+        // é o que se instala no aparelho para testar e medir fluidez. O APK debug é muito mais lento.
+        create("previa") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

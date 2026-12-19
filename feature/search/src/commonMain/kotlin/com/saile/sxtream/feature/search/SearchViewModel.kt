@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 
 data class SearchUiState(
     val query: String = "",
+    val searching: Boolean = false,
     val selectedKind: MediaKind? = null,
     val allResults: List<MediaItem> = emptyList(),
     val visibleResults: List<MediaItem> = emptyList(),
@@ -31,15 +33,17 @@ class SearchViewModel(
 
     /** O texto aparece na hora; a busca roda fora da thread da interface e cancela a anterior. */
     fun onQueryChange(query: String) {
-        _state.update { it.copy(query = query) }
+        val searchable = query.trim().length >= 2
+        _state.update { it.copy(query = query, searching = searchable) }
         searchJob?.cancel()
         searchJob = scope.launch {
-            val results = if (query.trim().length >= 2) session.searchGlobal(query) else emptyList()
+            if (searchable) delay(TYPING_PAUSE_MS)
+            val results = if (searchable) session.searchGlobal(query) else emptyList()
             _state.update {
                 if (it.query != query) {
                     it
                 } else {
-                    it.copy(allResults = results, visibleResults = filterByKind(results, it.selectedKind))
+                    it.copy(searching = false, allResults = results, visibleResults = filterByKind(results, it.selectedKind))
                 }
             }
         }
@@ -61,4 +65,8 @@ class SearchViewModel(
 
     private fun filterByKind(items: List<MediaItem>, kind: MediaKind?): List<MediaItem> =
         if (kind == null) items else items.filter { it.kind == kind }
+
+    private companion object {
+        const val TYPING_PAUSE_MS = 200L
+    }
 }

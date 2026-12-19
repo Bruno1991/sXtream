@@ -6,6 +6,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +23,19 @@ object SlatePalette {
     val Slate900 = Color(0xFF0F172A)
     val Success = Color(0xFF16A34A)
     val Danger = Color(0xFFDC2626)
+}
+
+/** Superfícies e destaque do tema escuro: fundo quase preto para as capas aparecerem, azul-celeste para a ação. */
+object SxColors {
+    val Background = Color(0xFF0A0D14)
+    val Surface = Color(0xFF141922)
+    val SurfaceVariant = Color(0xFF1F2632)
+    val Muted = Color(0xFF9AA7B8)
+    val Accent = Color(0xFF38BDF8)
+    val OnAccent = Color(0xFF04202E)
+    val Star = Color(0xFFFBBF24)
+    val Live = Color(0xFFD92D3A)
+    val BrandBrush = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), Color(0xFF818CF8)))
 }
 
 object SXtreamSpacing {
@@ -43,9 +57,9 @@ private val LightColors = lightColorScheme(
     onSecondary = SlatePalette.Slate50,
     background = SlatePalette.Slate50,
     onBackground = SlatePalette.Slate900,
-    surface = SlatePalette.Slate100,
+    surface = Color.White,
     onSurface = SlatePalette.Slate900,
-    surfaceVariant = SlatePalette.Slate100,
+    surfaceVariant = Color(0xFFE2E8F0),
     onSurfaceVariant = SlatePalette.Slate500,
     outline = SlatePalette.Slate500,
     error = SlatePalette.Danger,
@@ -53,21 +67,23 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = SlatePalette.Slate50,
-    onPrimary = SlatePalette.Slate900,
-    primaryContainer = SlatePalette.Slate700,
+    primary = SxColors.Accent,
+    onPrimary = SxColors.OnAccent,
+    primaryContainer = SxColors.SurfaceVariant,
     onPrimaryContainer = SlatePalette.Slate50,
-    secondary = SlatePalette.Slate500,
-    onSecondary = SlatePalette.Slate50,
-    background = SlatePalette.Slate900,
+    secondary = SxColors.Muted,
+    onSecondary = SxColors.Background,
+    secondaryContainer = SxColors.SurfaceVariant,
+    onSecondaryContainer = SlatePalette.Slate50,
+    background = SxColors.Background,
     onBackground = SlatePalette.Slate50,
-    surface = SlatePalette.Slate800,
+    surface = SxColors.Surface,
     onSurface = SlatePalette.Slate50,
-    surfaceVariant = SlatePalette.Slate700,
-    onSurfaceVariant = SlatePalette.Slate100,
+    surfaceVariant = SxColors.SurfaceVariant,
+    onSurfaceVariant = SxColors.Muted,
     outline = SlatePalette.Slate500,
-    error = SlatePalette.Danger,
-    onError = SlatePalette.Slate50,
+    error = Color(0xFFF87171),
+    onError = SxColors.Background,
 )
 
 private val SXtreamTypography = Typography(
