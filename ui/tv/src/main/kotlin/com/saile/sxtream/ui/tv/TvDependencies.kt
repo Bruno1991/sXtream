@@ -49,3 +49,15 @@ sealed interface TvRoute {
     data class SeriesDetails(val series: Series, val returnSection: TvSection) : TvRoute
     data class Player(val returnRoute: TvRoute) : TvRoute
 }
+
+/**
+ * Para onde o Voltar do controle leva. `null` deixa o sistema tratar (sair do app no Início, em Perfis e no
+ * Onboarding). O player tem o próprio BackHandler (fecha diálogo e overlay antes de sair).
+ */
+fun tvBackTarget(route: TvRoute): TvRoute? = when (route) {
+    is TvRoute.MovieDetails -> TvRoute.Main(route.returnSection)
+    is TvRoute.SeriesDetails -> TvRoute.Main(route.returnSection)
+    is TvRoute.Main -> if (route.section != TvSection.HOME) TvRoute.Main(TvSection.HOME) else null
+    is TvRoute.Player -> route.returnRoute
+    TvRoute.Profiles, TvRoute.Onboarding -> null
+}

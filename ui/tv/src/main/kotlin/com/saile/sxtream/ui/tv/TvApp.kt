@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +60,9 @@ fun TvApp(
     }
 
     SXtreamTheme(darkTheme = true) {
+        val backTarget = tvBackTarget(route)
+        BackHandler(enabled = backTarget != null) { backTarget?.let { route = it } }
+
         when (val current = route) {
             TvRoute.Onboarding -> {
                 TvOnboardingScreen(

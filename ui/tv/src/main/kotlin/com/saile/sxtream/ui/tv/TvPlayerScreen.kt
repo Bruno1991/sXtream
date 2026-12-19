@@ -49,6 +49,9 @@ import com.saile.sxtream.ui.design.SlatePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Segurar CH+/CH− dispara KeyDown repetido; cada um abriria um stream. Só o primeiro toque troca. */
+internal fun shouldHandleZap(repeatCount: Int): Boolean = repeatCount == 0
+
 @Composable
 fun TvPlayerScreen(
     vm: PlayerViewModel,
@@ -59,6 +62,12 @@ fun TvPlayerScreen(
     val pState by vm.playerState.collectAsState()
     val scope = rememberCoroutineScope()
     val rootFocus = remember { FocusRequester() }
+
+    // Sem foco no Box raiz, CH+/CH−, números e Menu não chegam ao onPreviewKeyEvent.
+    // Pede o foco ao abrir e sempre que overlay e diálogo fecham (os botões deles somem).
+    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen) {
+        if (!ui.trackDialogOpen) runCatching { rootFocus.requestFocus() }
+    }
 
     // Auto-ocultar overlay após 5s durante reprodução
     LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, pState.status) {
@@ -110,11 +119,11 @@ fun TvPlayerScreen(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.ChannelUp, Key.PageUp -> {
-                        if (ui.isLive) scope.launch { vm.zap(+1) }
+                        if (ui.isLive && shouldHandleZap(event.nativeKeyEvent.repeatCount)) scope.launch { vm.zap(+1) }
                         true
                     }
                     Key.ChannelDown, Key.PageDown -> {
-                        if (ui.isLive) scope.launch { vm.zap(-1) }
+                        if (ui.isLive && shouldHandleZap(event.nativeKeyEvent.repeatCount)) scope.launch { vm.zap(-1) }
                         true
                     }
                     Key.MediaPlayPause, Key.Spacebar -> {

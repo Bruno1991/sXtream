@@ -50,12 +50,16 @@ object CenterLockedBringIntoViewSpec : BringIntoViewSpec {
     }
 }
 
+/** Toques distintos sempre passam; só a repetição de tecla segurada é limitada. */
+internal fun shouldDropDpadEvent(repeatCount: Int, eventTimeMs: Long, lastHandledMs: Long, minIntervalMs: Long): Boolean =
+    repeatCount > 0 && eventTimeMs - lastHandledMs < minIntervalMs
+
 /**
- * Limita a taxa de repetição de eventos D-pad (~100 ms) para evitar pulos de foco em controles
- * de TV Box de hardware modesto.
+ * Limita a repetição de D-pad com a tecla segurada (~10 por segundo) para evitar pulos de foco em TV Box
+ * de hardware modesto. Usa o horário do próprio evento (não muda com o relógio do aparelho).
  */
 fun Modifier.dpadRepeatThrottle(minIntervalMs: Long = 100L): Modifier = composed {
-    var lastEventMs by remember { mutableLongStateOf(0L) }
+    var lastHandledMs by remember { mutableLongStateOf(0L) }
     onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown &&
             (event.key == Key.DirectionUp ||
@@ -63,11 +67,11 @@ fun Modifier.dpadRepeatThrottle(minIntervalMs: Long = 100L): Modifier = composed
                 event.key == Key.DirectionLeft ||
                 event.key == Key.DirectionRight)
         ) {
-            val now = System.currentTimeMillis()
-            if (now - lastEventMs < minIntervalMs) {
+            val native = event.nativeKeyEvent
+            if (shouldDropDpadEvent(native.repeatCount, native.eventTime, lastHandledMs, minIntervalMs)) {
                 return@onPreviewKeyEvent true
             }
-            lastEventMs = now
+            lastHandledMs = native.eventTime
         }
         false
     }
