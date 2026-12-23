@@ -92,7 +92,8 @@ diverge está em `docs/REVISAO-2026-12-19.md`; o plano de padronização em `doc
 - **Atualização, mesmo método do sFoto:** `core/update` lê o manifesto da última Release, confere a assinatura ECDSA
   com `config/manifest_public_key.txt`, baixa com retomada e SHA-256 e entrega ao instalador (`apps/android`, pacote
   `update`). Ao abrir, em qualquer internet; a cada 6 h (`UpdateWorker`), só em Wi-Fi ou cabo sem cobrança. Só no APK de
-  release: prévia e debug têm outra assinatura. O aviso é um ponto na aba Conta e em Configurações na TV.
+  release: prévia e debug têm outra assinatura. O aviso e o botão de atualizar aparecem tanto na **tela de login**
+  (antes de autenticar, em Celular e TV) quanto na aba Conta e em Configurações na TV.
 - Chaves em `C:\dev\.secrets`: `sxtream-release.jks` (APK, variáveis `SXTREAM_*` do `.env`) e
   `sxtream-manifest-signing.pem` (manifesto). Perder a primeira impede instalar por cima; perder a segunda impede o
   aviso de atualização.

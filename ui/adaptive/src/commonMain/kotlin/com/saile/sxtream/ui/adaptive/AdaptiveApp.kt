@@ -119,6 +119,8 @@ fun AdaptiveApp(
                 when (val current = route) {
                     AdaptiveRoute.Onboarding -> AdaptiveOnboardingScreen(
                         vm = deps.onboarding,
+                        updates = deps.updates,
+                        versionName = versionName,
                         onAuthenticated = { route = AdaptiveRoute.Profiles },
                     )
 

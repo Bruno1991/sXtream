@@ -67,6 +67,8 @@ fun TvApp(
             TvRoute.Onboarding -> {
                 TvOnboardingScreen(
                     vm = deps.onboarding,
+                    updates = deps.updates,
+                    versionName = versionName,
                     onAuthenticated = { route = TvRoute.Profiles },
                 )
             }

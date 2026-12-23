@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -31,12 +32,16 @@ import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.feature.onboarding.OnboardingLoginMode
 import com.saile.sxtream.feature.onboarding.OnboardingViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
+import com.saile.sxtream.feature.settings.toCard
 import com.saile.sxtream.ui.design.SXtreamSpacing
 import com.saile.sxtream.ui.design.SlatePalette
 
 @Composable
 fun TvOnboardingScreen(
     vm: OnboardingViewModel,
+    updates: UpdateViewModel? = null,
+    versionName: String = "",
     onAuthenticated: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
@@ -218,6 +223,70 @@ fun TvOnboardingScreen(
                     }
                 }
             }
+
+            TvOnboardingUpdateSection(updates = updates, versionName = versionName)
+        }
+    }
+}
+
+@Composable
+private fun TvOnboardingUpdateSection(
+    updates: UpdateViewModel?,
+    versionName: String,
+) {
+    if (updates == null && versionName.isBlank()) return
+    if (updates == null) {
+        Text(
+            text = "Versão $versionName",
+            color = SlatePalette.Slate500,
+            fontSize = 12.sp,
+        )
+        return
+    }
+
+    val state by updates.state.collectAsState()
+    val card = state.toCard()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SlatePalette.Slate900, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = buildString {
+                        if (versionName.isNotBlank()) append("sXtream v$versionName · ")
+                        append(card.message)
+                    },
+                    color = if (card.available) SlatePalette.Slate50 else SlatePalette.Slate100,
+                    fontSize = 13.sp,
+                    fontWeight = if (card.available) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                card.error?.let { err ->
+                    Text(text = err, color = SlatePalette.Danger, fontSize = 12.sp)
+                }
+            }
+            TvButton(
+                label = card.action,
+                primary = card.available && !card.busy,
+                enabled = !card.busy,
+                onClick = updates::onAction,
+            )
+        }
+        card.fraction?.let { fraction ->
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth().height(5.dp),
+                color = SlatePalette.Slate50,
+                trackColor = SlatePalette.Slate700,
+            )
         }
     }
 }

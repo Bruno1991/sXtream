@@ -18,9 +18,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,12 +37,16 @@ import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.feature.onboarding.OnboardingLoginMode
 import com.saile.sxtream.feature.onboarding.OnboardingViewModel
+import com.saile.sxtream.feature.settings.UpdateViewModel
+import com.saile.sxtream.feature.settings.toCard
 import com.saile.sxtream.ui.design.SlatePalette
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdaptiveOnboardingScreen(
     vm: OnboardingViewModel,
+    updates: UpdateViewModel? = null,
+    versionName: String = "",
     onAuthenticated: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
@@ -225,6 +232,93 @@ fun AdaptiveOnboardingScreen(
                         }
                     }
                 }
+
+                OnboardingUpdateSection(updates = updates, versionName = versionName)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingUpdateSection(
+    updates: UpdateViewModel?,
+    versionName: String,
+) {
+    if (updates == null && versionName.isBlank()) return
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    if (updates == null) {
+        Text(
+            text = "Versão $versionName",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+        )
+        return
+    }
+
+    val state by updates.state.collectAsState()
+    val card = state.toCard()
+
+    if (card.available || card.busy || card.error != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    RoundedCornerShape(12.dp),
+                )
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = card.message,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (versionName.isNotBlank()) {
+                    Text(
+                        text = "v$versionName",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+            card.fraction?.let { fraction ->
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+            }
+            card.error?.let { err ->
+                Text(text = err, color = SlatePalette.Danger, fontSize = 12.sp)
+            }
+            Button(
+                onClick = updates::onAction,
+                enabled = !card.busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(card.action)
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = buildString {
+                    if (versionName.isNotBlank()) append("v$versionName · ")
+                    append(card.message)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = updates::onAction, enabled = !card.busy) {
+                Text(card.action, fontSize = 12.sp)
             }
         }
     }
