@@ -23,7 +23,7 @@ fun isGamesCategory(categoryName: String): Boolean =
 
 /** Extrai "Time A x Time B" + horário do nome do canal ao vivo. */
 fun parseGame(rawChannelName: String, fallbackChampionship: String = ""): GameEvent? {
-    val cleaned = cleanChannelTitle(rawChannelName.replace(LEADING_INDEX_RE, ""))
+    val cleaned = stripQualityBadges(cleanChannelTitle(rawChannelName.replace(LEADING_INDEX_RE, "")))
     val hourMatch = HOUR_RE.find(cleaned)
     val hour = hourMatch?.let { "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}" }.orEmpty()
     val withoutHour = hourMatch?.let { cleaned.replaceRange(it.range, " | ") } ?: cleaned

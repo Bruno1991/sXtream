@@ -164,11 +164,12 @@ fun TvApp(
                         }
 
                         TvSection.FAVORITES -> {
-                            val favs = remember(activeProfile.id, current) {
-                                deps.session.userData.getFavorites(activeProfile.id)
+                            val homeState by deps.home.state.collectAsState()
+                            LaunchedEffect(activeProfile.id, current) {
+                                deps.home.refreshLocalUserLists()
                             }
                             TvFavoritesScreen(
-                                favorites = favs,
+                                favorites = homeState.favorites,
                                 onOpenFavorite = { fav ->
                                     val resolved = deps.home.resolveMediaItem(fav.kind, fav.itemId)
                                     when (resolved) {

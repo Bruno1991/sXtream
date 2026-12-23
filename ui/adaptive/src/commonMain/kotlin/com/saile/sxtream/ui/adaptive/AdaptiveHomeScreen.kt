@@ -102,6 +102,22 @@ fun AdaptiveHomeScreen(
             }
         }
 
+        if (state.topTen.isNotEmpty()) {
+            item(key = "top_ten", contentType = "shelf") {
+                AdaptiveShelf("Top 10") {
+                    items(state.topTen.withIndex().toList(), key = { "top_${it.value.key}" }) { (index, item) ->
+                        AdaptiveMediaCard(
+                            title = "#${index + 1} · ${item.title}",
+                            iconUrl = item.iconUrl,
+                            kind = item.kind,
+                            onClick = { onOpen(item) },
+                            modifier = Modifier.width(ShelfCardWidth),
+                        )
+                    }
+                }
+            }
+        }
+
         if (state.continueWatching.isNotEmpty()) {
             item(key = "continue", contentType = "continue") {
                 AdaptiveShelf("Continuar assistindo") {

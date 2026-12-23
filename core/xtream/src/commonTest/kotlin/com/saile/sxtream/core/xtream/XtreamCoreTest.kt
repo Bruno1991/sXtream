@@ -26,7 +26,7 @@ class XtreamCoreTest {
 
     @Test
     fun `limpeza de titulos, qualidade, ano, separadores, mojibake e busca sem acento`() {
-        assertEquals("Globo", cleanChannelTitle("BR | Globo FHD"))
+        assertEquals("Globo FHD", cleanChannelTitle("BR | Globo FHD"))
         assertEquals(Quality.UHD_4K, qualityOf("Filme [4K]"))
         assertEquals("Missão Impossível", cleanMediaTitle("BR - Missão Impossível (2025) [4K]"))
         assertEquals("2025", extractYear("Missão Impossível (2025) [4K]"))

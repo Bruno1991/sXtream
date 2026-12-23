@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
+import com.saile.sxtream.core.model.LiveFormat
 import com.saile.sxtream.core.player.AspectMode
 import com.saile.sxtream.core.player.Media3PlayerController
 import com.saile.sxtream.core.player.PlayerStatus
@@ -329,6 +330,10 @@ fun TvPlayerScreen(
                     if (ui.isLive) {
                         TvButton(label = "CH -", onClick = { scope.launch { vm.zap(-1) } })
                         TvButton(label = "CH +", onClick = { scope.launch { vm.zap(+1) } })
+                        TvButton(
+                            label = "Formato: ${if (ui.liveFormat == LiveFormat.TS) "TS" else "HLS"}",
+                            onClick = { scope.launch { vm.toggleLiveFormat() } },
+                        )
                     } else {
                         TvButton(label = "-15s", onClick = { vm.seekRelative(-15_000L) })
                         TvButton(label = "+15s", onClick = { vm.seekRelative(+15_000L) })

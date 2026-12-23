@@ -35,7 +35,10 @@ import com.saile.sxtream.core.player.PlayRequest
 import com.saile.sxtream.core.security.PinHasher
 import com.saile.sxtream.core.security.PinLockout
 import com.saile.sxtream.core.security.SecretVault
+import com.saile.sxtream.core.xtream.DezPilaApiClient
+import com.saile.sxtream.core.xtream.DezPilaConfig
 import com.saile.sxtream.core.xtream.XtreamClient
+import com.saile.sxtream.core.xtream.mergeLiveCategories
 import com.saile.sxtream.core.xtream.naturalCompare
 import com.saile.sxtream.core.xtream.searchKey
 import kotlinx.coroutines.CancellationException
@@ -96,6 +99,7 @@ class SXtreamSession(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Se a conferência automática pode usar a rede agora (no Android, só rede não tarifada). */
     private val allowBackgroundRefresh: () -> Boolean = { true },
+    val dezPilaClient: DezPilaApiClient = DezPilaApiClient(),
 ) {
     private val background = CoroutineScope(SupervisorJob() + io)
     private val backgroundMutex = Mutex()
@@ -191,6 +195,101 @@ class SXtreamSession(
             }
         }
         return result
+    }
+
+    /** ID estável por aparelho (formato MAC) usado pelo painel DezPila/CRD Hub. */
+    fun deviceId(): String {
+        vault.get(KEY_DEVICE_ID)?.takeIf { it.isNotBlank() }?.let { return it }
+        val hex = UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+        val mac = hex.chunked(2).joinToString(":")
+        vault.put(KEY_DEVICE_ID, mac)
+        return mac
+    }
+
+    /** Autentica via CPF/CNPJ na API do DezPila (CRD Hub) e configura automaticamente o servidor Xtream + DNS reservas. */
+    suspend fun loginWithCpf(
+        cpf: String,
+        deviceName: String = "sXtream",
+        os: String = "android",
+        appVersion: String = "1.1.0",
+    ): AppResult<AccountInfo> = withContext(io) {
+        val credsRes = dezPilaClient.loginByCpf(
+            cpfInput = cpf,
+            deviceName = deviceName,
+            deviceId = deviceId(),
+            appVersion = appVersion,
+            os = os,
+        )
+        when (credsRes) {
+            is AppResult.Err -> credsRes
+            is AppResult.Ok -> {
+                val creds = credsRes.value
+                if (creds.authUrl.isNotBlank()) {
+                    vault.put(KEY_DEZPILA_AUTH_URL, creds.authUrl)
+                }
+                val primary = creds.servers.firstOrNull() ?: DezPilaConfig.DEFAULT_FALLBACK_SERVER
+                val backups = creds.servers.drop(1)
+                val account = Account(
+                    server = primary,
+                    username = creds.username,
+                    password = creds.password,
+                    backupServers = backups,
+                    panelCode = creds.code,
+                )
+                saveAccount(account)
+            }
+        }
+    }
+
+    /** Obtém o endpoint de login por QR Code (salvo ou consultado no painel DezPila). */
+    suspend fun resolveDezPilaAuthUrl(
+        code: String = dezPilaClient.config.fixedCode,
+        deviceName: String = "sXtream",
+        os: String = "android",
+        appVersion: String = "1.1.0",
+    ): String = withContext(io) {
+        vault.get(KEY_DEZPILA_AUTH_URL)?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+        val cfg = dezPilaClient.fetchConfig(
+            code = code,
+            deviceId = deviceId(),
+            os = os,
+            model = deviceName,
+            appVersion = appVersion,
+        )
+        val url = (cfg as? AppResult.Ok)?.value?.authUrl?.takeIf { it.isNotBlank() }
+            ?: dezPilaClient.config.authUrl
+        if (url.isNotBlank()) vault.put(KEY_DEZPILA_AUTH_URL, url)
+        url
+    }
+
+    /** Conclui o login após aprovação do QR Code no celular, resolvendo DNS principal e reserva no painel. */
+    suspend fun loginWithQrCredentials(
+        username: String,
+        password: String,
+        code: String = dezPilaClient.config.fixedCode,
+        deviceName: String = "sXtream",
+        os: String = "android",
+        appVersion: String = "1.1.0",
+    ): AppResult<AccountInfo> = withContext(io) {
+        val cfg = dezPilaClient.fetchConfig(
+            code = code,
+            deviceId = deviceId(),
+            os = os,
+            model = deviceName,
+            appVersion = appVersion,
+        )
+        val servers = when (cfg) {
+            is AppResult.Ok -> cfg.value.orderedServers(dezPilaClient.config.fallbackServer)
+            is AppResult.Err -> listOf(dezPilaClient.config.fallbackServer)
+        }
+        val account = Account(
+            server = servers.first(),
+            username = username.trim(),
+            password = password,
+            backupServers = servers.drop(1),
+            panelCode = code,
+        )
+        saveAccount(account)
     }
 
     suspend fun refreshAccountInfo(): AppResult<AccountInfo> {
@@ -355,7 +454,9 @@ class SXtreamSession(
             }
             refreshInBackground(kind)
         }
-        AppResult.Ok(filterCategories(catalog.getCategories(kind)))
+        val savedCats = catalog.getCategories(kind)
+        val visibleCats = if (kind == MediaKind.LIVE) mergeLiveCategories(savedCats, emptyList()).first else savedCats
+        AppResult.Ok(filterCategories(visibleCats))
     }
 
     /** Itens de uma categoria, já filtrados para o perfil. Na primeira importação, busca a categoria avulsa. */
@@ -385,6 +486,21 @@ class SXtreamSession(
         return res.value.distinctBy { it.key }.also { previews[key] = it }
     }
 
+    /**
+     * Lê apenas uma fatia paginada do banco para a visão "Todos" de filmes/séries sem carregar
+     * dezenas de milhares de itens em memória.
+     */
+    suspend fun catalogPage(
+        kind: MediaKind,
+        limit: Int,
+        offset: Int,
+    ): Pair<List<MediaItem>, Boolean> = withContext(io) {
+        val raw = catalog.getMediaItems(kind, limit = (limit + 1).toLong(), offset = offset.toLong())
+        val hasMore = raw.size > limit
+        val page = filterAndSortItems(raw.take(limit), _prefs.value.sortOrder)
+        page to hasMore
+    }
+
     /** Catálogo inteiro de um tipo. Use só para listas pequenas (canais); filmes passam de 20 mil itens. */
     suspend fun loadCatalog(kind: MediaKind, forceRefresh: Boolean = false): AppResult<CatalogSnapshot> = withContext(io) {
         loadAccountInfoOnce()
@@ -397,10 +513,13 @@ class SXtreamSession(
         }
         // Versão lida antes dos dados: se mudar no meio, a tela recarrega em vez de perder a mudança.
         val version = _catalogVersions.value[kind] ?: 0L
+        val rawCats = catalog.getCategories(kind)
+        val rawItems = catalog.getMediaItems(kind)
+        val (cats, items) = if (kind == MediaKind.LIVE) mergeLiveCategories(rawCats, rawItems) else (rawCats to rawItems)
         AppResult.Ok(
             CatalogSnapshot(
-                categories = filterCategories(catalog.getCategories(kind)),
-                items = filterAndSortItems(catalog.getMediaItems(kind)),
+                categories = filterCategories(cats),
+                items = filterAndSortItems(items),
                 version = version,
             ),
         )
@@ -475,15 +594,16 @@ class SXtreamSession(
 
             val acc = _account.value ?: return AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
             val generation = catalogGeneration.get()
-            val cats = when (val res = client.categories(acc, kind)) {
+            val rawCats = when (val res = client.categories(acc, kind)) {
                 is AppResult.Err -> return res
                 is AppResult.Ok -> res.value
             }
-            val adultIds = cats.filter { it.adult }.map { it.id }.toSet()
-            val items = when (val res = client.items(acc, kind, adultCategoryIds = adultIds)) {
+            val adultIds = rawCats.filter { it.adult }.map { it.id }.toSet()
+            val rawItems = when (val res = client.items(acc, kind, adultCategoryIds = adultIds)) {
                 is AppResult.Err -> return res
                 is AppResult.Ok -> numbered(res.value)
             }
+            val (cats, items) = if (kind == MediaKind.LIVE) mergeLiveCategories(rawCats, rawItems) else (rawCats to rawItems)
             // Painel instável devolvendo lista vazia: não troca um catálogo bom por nada.
             if (items.isEmpty() || (cats.isEmpty() && catalog.getCategories(kind).isNotEmpty())) return AppResult.Ok(Unit)
             val stillValid = { _account.value == acc && catalogGeneration.get() == generation }
@@ -501,7 +621,10 @@ class SXtreamSession(
             // Id de categoria com outro nome (painel renumerado): se as telas vissem categorias novas com itens
             // antigos, o perfil infantil mostraria títulos de outra categoria. Só nesse caso grava tudo de uma vez.
             val (catsChanged, diff) = if (renamed) catalog.atomically(write) else write()
-            if (diff.complete) previews.keys.removeIf { it.startsWith(previewPrefix(kind)) }
+            if (diff.complete) {
+                val prefix = previewPrefix(kind)
+                previews.keys.toList().filter { it.startsWith(prefix) }.forEach(previews::remove)
+            }
             if (catsChanged || diff.hasChanges) {
                 _catalogVersions.update { it + (kind to (it[kind] ?: 0L) + 1L) }
             }
@@ -650,11 +773,15 @@ class SXtreamSession(
         )
     }
 
+    private fun resolveFallbackBase(account: Account): String? =
+        _accountInfo.value?.streamBase?.takeIf { it != account.server }
+            ?: account.backupServers.firstOrNull { it != account.server }
+
     fun buildMoviePlayRequest(movie: Movie, resumeMs: Long = 0L): PlayRequest? {
         val acc = _account.value ?: return null
         val primaryUrl = client.movieUrl(acc, movie.id, movie.extension)
         val fallbackUrl = movie.directSource
-            ?: _accountInfo.value?.streamBase?.takeIf { it != acc.server }?.let { client.movieUrl(acc, movie.id, movie.extension, it) }
+            ?: resolveFallbackBase(acc)?.let { client.movieUrl(acc, movie.id, movie.extension, it) }
         return PlayRequest(
             url = primaryUrl,
             fallbackUrl = fallbackUrl?.takeIf { it != primaryUrl },
@@ -670,7 +797,7 @@ class SXtreamSession(
         val acc = _account.value ?: return null
         val primaryUrl = client.episodeUrl(acc, episode.id, episode.extension)
         val fallbackUrl = episode.directSource
-            ?: _accountInfo.value?.streamBase?.takeIf { it != acc.server }?.let { client.episodeUrl(acc, episode.id, episode.extension, it) }
+            ?: resolveFallbackBase(acc)?.let { client.episodeUrl(acc, episode.id, episode.extension, it) }
         return PlayRequest(
             url = primaryUrl,
             fallbackUrl = fallbackUrl?.takeIf { it != primaryUrl },
@@ -687,6 +814,8 @@ class SXtreamSession(
         private const val KEY_PREFS = "display_prefs_json"
         private const val KEY_PARENTAL = "parental_cfg"
         private const val KEY_ACTIVE_PROFILE = "active_profile_id"
+        private const val KEY_DEVICE_ID = "dezpila_device_id"
+        private const val KEY_DEZPILA_AUTH_URL = "dezpila_auth_url"
         private const val MAX_INFOS = 40
         private const val SEARCH_LIMIT = 60
         private const val CATALOG_CHECK_MS = 6L * 3_600_000L

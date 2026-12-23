@@ -12,6 +12,8 @@ actual class DatabaseDriverFactory(private val dbPath: String? = null) {
         }
         File(dbPath).parentFile?.mkdirs()
         val driver = JdbcSqliteDriver("jdbc:sqlite:$dbPath")
+        driver.execute(null, "PRAGMA journal_mode=WAL", 0)
+        driver.execute(null, "PRAGMA busy_timeout=5000", 0)
         prepareSchema(driver)
         return driver
     }

@@ -115,28 +115,37 @@ class XtreamClient(
             if (!action.isNullOrBlank()) add("action=${urlEncode(action)}")
             params.forEach { (k, v) -> add("${urlEncode(k)}=${urlEncode(v)}") }
         }.joinToString("&")
-        val url = "${account.server}/player_api.php?$query"
-        return try {
-            val response = http.get(url) {
-                header(HttpHeaders.UserAgent, account.effectiveUserAgent)
-                header(HttpHeaders.Accept, "*/*")
-            }
-            if (!response.status.isSuccess()) {
-                val code = response.status.value
-                val err = if (code == 401 || code == 403) {
-                    AppError.Auth("O servidor recusou o acesso (HTTP $code).")
-                } else {
-                    AppError.Network("Erro HTTP $code ao consultar o servidor.")
-                }
-                AppResult.Err(err)
-            } else {
-                AppResult.Ok(response.bodyAsText())
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppResult.Err(AppError.Network(redact(e.message ?: "Falha de rede ao consultar o servidor.", account.password)))
+
+        val servers = account.allServers()
+        if (servers.isEmpty()) {
+            return AppResult.Err(AppError.Validation("Nenhum servidor configurado."))
         }
+
+        var lastNetworkError: AppResult.Err? = null
+        for (base in servers) {
+            val url = "$base/player_api.php?$query"
+            val attempt = try {
+                val response = http.get(url) {
+                    header(HttpHeaders.UserAgent, account.effectiveUserAgent)
+                    header(HttpHeaders.Accept, "*/*")
+                }
+                if (!response.status.isSuccess()) {
+                    val code = response.status.value
+                    if (code == 401 || code == 403) {
+                        return AppResult.Err(AppError.Auth("O servidor recusou o acesso (HTTP $code)."))
+                    }
+                    AppResult.Err(AppError.Network("Erro HTTP $code ao consultar o servidor."))
+                } else {
+                    return AppResult.Ok(response.bodyAsText())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.Err(AppError.Network(redact(e.message ?: "Falha de rede ao consultar o servidor.", account.password)))
+            }
+            lastNetworkError = attempt
+        }
+        return lastNetworkError ?: AppResult.Err(AppError.Network("Falha de rede ao consultar o servidor."))
     }
 
     private inline fun <T> mapOk(res: AppResult<String>, transform: (String) -> T): AppResult<T> =

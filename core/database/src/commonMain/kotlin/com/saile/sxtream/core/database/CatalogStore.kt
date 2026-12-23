@@ -34,19 +34,22 @@ data class CatalogDiff(val added: Int, val updated: Int, val removed: Int, val c
 class CatalogStore(db: SXtreamDatabase) {
     private val q = db.sXtreamQueries
     private val json = Json { ignoreUnknownKeys = true }
+    private val txLock = Any()
 
     fun replaceCategories(kind: MediaKind, categories: List<Category>) {
-        q.transaction {
-            q.deleteCategoriesByKind(kind.name)
-            for (c in categories) {
-                q.upsertCategory(
-                    id = c.id,
-                    kind = c.kind.name,
-                    raw_name = c.rawName,
-                    title = c.title,
-                    parent_id = c.parentId,
-                    adult = if (c.adult) 1L else 0L,
-                )
+        synchronized(txLock) {
+            q.transaction {
+                q.deleteCategoriesByKind(kind.name)
+                for (c in categories) {
+                    q.upsertCategory(
+                        id = c.id,
+                        kind = c.kind.name,
+                        raw_name = c.rawName,
+                        title = c.title,
+                        parent_id = c.parentId,
+                        adult = if (c.adult) 1L else 0L,
+                    )
+                }
             }
         }
     }
@@ -101,10 +104,12 @@ class CatalogStore(db: SXtreamDatabase) {
         }
 
         fun <T> writeInBatches(list: List<T>, write: (T) -> Unit): Boolean = list.chunked(WRITE_BATCH).all { batch ->
-            q.transactionWithResult {
-                val ok = shouldContinue()
-                if (ok) batch.forEach(write)
-                ok
+            synchronized(txLock) {
+                q.transactionWithResult {
+                    val ok = shouldContinue()
+                    if (ok) batch.forEach(write)
+                    ok
+                }
             }
         }
 
@@ -120,12 +125,12 @@ class CatalogStore(db: SXtreamDatabase) {
         } && writeInBatches(added) { item ->
             insertItem(item)
             q.insertFts(item.key, item.kind.name, item.searchText)
-        } && q.transactionWithResult { shouldContinue().also { ok -> if (ok) onComplete() } }
+        } && synchronized(txLock) { q.transactionWithResult { shouldContinue().also { ok -> if (ok) onComplete() } } }
         return CatalogDiff(added = added.size, updated = updated.size, removed = removed.size, complete = done)
     }
 
     /** Executa [body] em uma transação só: quem estiver lendo vê tudo ou nada. */
-    fun <T> atomically(body: () -> T): T = q.transactionWithResult { body() }
+    fun <T> atomically(body: () -> T): T = synchronized(txLock) { q.transactionWithResult { body() } }
 
     private fun insertItem(item: MediaItem) = q.upsertMediaItem(
         item_key = item.key,
@@ -222,15 +227,17 @@ class CatalogStore(db: SXtreamDatabase) {
     }
 
     fun clearAll() {
-        q.transaction {
-            for (kind in MediaKind.entries) {
-                q.deleteCategoriesByKind(kind.name)
-                q.deleteMediaByKind(kind.name)
-                q.deleteFtsByKind(kind.name)
+        synchronized(txLock) {
+            q.transaction {
+                for (kind in MediaKind.entries) {
+                    q.deleteCategoriesByKind(kind.name)
+                    q.deleteMediaByKind(kind.name)
+                    q.deleteFtsByKind(kind.name)
+                }
+                // EPG e marcas de cache são da conta anterior (ids de canal se repetem entre painéis).
+                q.deleteAllEpg()
+                q.deleteAllCacheMeta()
             }
-            // EPG e marcas de cache são da conta anterior (ids de canal se repetem entre painéis).
-            q.deleteAllEpg()
-            q.deleteAllCacheMeta()
         }
     }
 

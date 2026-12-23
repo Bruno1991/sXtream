@@ -70,6 +70,13 @@ fun parseServerInput(input: String): ParsedServerInput {
     return ParsedServerInput(server = server, username = username, password = password)
 }
 
+/** Normaliza uma lista de DNS reservas separados por vírgula, ponto e vírgula ou quebra de linha. */
+fun parseBackupServers(raw: String, primaryServer: String): List<String> =
+    raw.split(',', '\n', ';')
+        .map(::normalizeServerUrl)
+        .filter { it.isNotEmpty() && it != primaryServer }
+        .distinct()
+
 private fun parseQueryParams(rawQuery: String): Map<String, String> {
     if (rawQuery.isBlank()) return emptyMap()
     val out = LinkedHashMap<String, String>()

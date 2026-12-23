@@ -1,5 +1,9 @@
 package com.saile.sxtream.core.xtream
 
+import com.saile.sxtream.core.model.Category
+import com.saile.sxtream.core.model.LiveChannel
+import com.saile.sxtream.core.model.MediaItem
+import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Quality
 import java.text.Normalizer
 
@@ -20,7 +24,14 @@ private const val COUNTRY_CODES =
 private val COUNTRY_PREFIX = Regex(
     """^(?:\[(?:$COUNTRY_CODES)\]\s*[:|\-–—]?\s*|(?:$COUNTRY_CODES)\s*[:|\-–—]\s*)+""",
 )
-private val QUALITY_BADGE = Regex("""[\[\(]?\b(?:4K|UHD|2160P|FHD|1080P|HD|720P|SD|H\.?265|HEVC|H\.?264)\b[\]\)]?""", RegexOption.IGNORE_CASE)
+private val LIVE_CATEGORY_PREFIX = Regex(
+    """^(?:CANAIS|CANAL|TV)\s*(?:[:|\-–—/•·]\s*)+""",
+    RegexOption.IGNORE_CASE,
+)
+private val QUALITY_BADGE = Regex(
+    """[\[\(]?\b(?:4K|UHD|2160P|FULL\s*HD|FHD|1080P|HD|720P|SD|H\.?265|HEVC|H\.?264|AVC|60\s*FPS|50\s*FPS|HDR)\b[\]\)]?""",
+    RegexOption.IGNORE_CASE,
+)
 private val YEAR_PARENS = Regex("""[\(\[](\d{4})(?:[\)\]]|\s*$)""")
 private val SEPARATOR_RE = Regex("""^[#=*_\-~•·\s]{3,}.*[#=*_\-~•·\s]{3,}$|^[#=*_\-~]{4,}$""")
 private val COMBINING_MARKS = Regex("""\p{InCombiningDiacriticalMarks}+""")
@@ -99,15 +110,122 @@ fun cleanCategoryTitle(raw: String): String {
     return cleaned.ifEmpty { cleanText(raw) }
 }
 
+/**
+ * Normaliza o nome de uma categoria de canais ao vivo removendo prefixos ("Canais |", "BR |") e
+ * sufixos/tags de qualidade ou codec ("H264", "H265", "Full HD", "FHD", "HD", "SD", "4K"),
+ * evitando subdiretórios duplicados por qualidade (ex.: "SBT H264" e "Canais | SBT" -> "SBT").
+ */
+fun cleanLiveCategoryTitle(raw: String): String {
+    val base = cleanCategoryTitle(raw)
+        .replace(LIVE_CATEGORY_PREFIX, "")
+        .replace(CATEGORY_EDGES, "")
+        .replace(MULTI_SPACE, " ")
+        .trim()
+    val withoutQuality = base
+        .replace(QUALITY_BADGE, "")
+        .replace(CATEGORY_EDGES, "")
+        .replace(TRAILING_SEPARATORS, "")
+        .replace(MULTI_SPACE, " ")
+        .trim()
+    return withoutQuality.ifEmpty { base.ifEmpty { cleanCategoryTitle(raw) } }
+}
+
+/**
+ * Extrai tags legíveis de qualidade/codec de um nome (ex.: "SBT H264" -> "H264",
+ * "Canais | SBT Full HD [60FPS]" -> "Full HD 60FPS"), sem duplicatas.
+ */
+fun extractQualityTag(raw: String): String {
+    val tags = LinkedHashSet<String>()
+    for (match in QUALITY_BADGE.findAll(raw)) {
+        val cleaned = match.value.trim('[', ']', '(', ')', ' ')
+        val normalized = when (cleaned.uppercase().replace(MULTI_SPACE, " ")) {
+            "FULL HD", "FULLHD" -> "Full HD"
+            "H.264", "H264" -> "H264"
+            "H.265", "H265" -> "H265"
+            "60 FPS", "60FPS" -> "60FPS"
+            "50 FPS", "50FPS" -> "50FPS"
+            else -> cleaned.uppercase()
+        }
+        if (normalized.isNotEmpty()) tags += normalized
+    }
+    return tags.joinToString(" ")
+}
+
+/**
+ * Unifica categorias de canais ao vivo que diferem apenas por qualidade/codec ou prefixo ("Canais |"),
+ * preservando a ordem do painel, separação adulto/não-adulto, remapeando todos os canais para o ID canônico
+ * e garantindo que a qualidade/codec (ex.: HD, Full HD, 4K, H264, H265) apareça no nome de cada canal.
+ */
+fun mergeLiveCategories(
+    categories: List<Category>,
+    items: List<MediaItem>,
+): Pair<List<Category>, List<MediaItem>> {
+    if (categories.isEmpty()) return categories to items
+    val merged = ArrayList<Category>(categories.size)
+    val canonicalByKey = HashMap<String, String>(categories.size)
+    val idRemap = HashMap<String, String>(categories.size)
+    val qualityByCatId = HashMap<String, String>(categories.size)
+
+    for (cat in categories) {
+        if (cat.kind != MediaKind.LIVE) {
+            merged += cat
+            continue
+        }
+        val cleanTitle = cleanLiveCategoryTitle(cat.rawName)
+        val catQuality = extractQualityTag(cat.rawName)
+        if (catQuality.isNotEmpty()) qualityByCatId[cat.id] = catQuality
+        val groupKey = "${cat.adult}:${searchKey(cleanTitle).ifEmpty { cat.id }}"
+        val existingId = canonicalByKey[groupKey]
+        if (existingId == null) {
+            canonicalByKey[groupKey] = cat.id
+            idRemap[cat.id] = cat.id
+            merged += cat.copy(title = cleanTitle)
+        } else {
+            idRemap[cat.id] = existingId
+        }
+    }
+
+    if (items.isEmpty()) return merged to items
+    val remappedItems = items.map { item ->
+        if (item is LiveChannel) {
+            val baseTitle = cleanChannelTitle(item.rawName)
+            val inheritedQuality = if (extractQualityTag(baseTitle).isEmpty()) {
+                item.categoryIds.firstNotNullOfOrNull { qualityByCatId[it] }.orEmpty()
+            } else {
+                ""
+            }
+            val finalTitle = if (inheritedQuality.isNotEmpty()) "$baseTitle $inheritedQuality" else baseTitle
+            val mappedCats = item.categoryIds.map { idRemap[it] ?: it }.distinct()
+            val finalSearch = "${searchKey(finalTitle)} ${searchKey(item.rawName)}".trim()
+            if (mappedCats == item.categoryIds && finalTitle == item.title && item.quality == Quality.NONE && finalSearch == item.searchText) {
+                item
+            } else {
+                item.copy(
+                    title = finalTitle,
+                    categoryIds = mappedCats,
+                    quality = Quality.NONE,
+                    searchText = finalSearch,
+                )
+            }
+        } else {
+            item
+        }
+    }
+    return merged to remappedItems
+}
+
 fun cleanChannelTitle(raw: String): String {
     val cleaned = cleanText(raw)
         .replace(COUNTRY_PREFIX, "")
-        .replace(QUALITY_BADGE, "")
         .replace(TRAILING_SEPARATORS, "")
         .replace(MULTI_SPACE, " ")
         .trim()
     return cleaned.ifEmpty { cleanText(raw) }
 }
+
+/** Remove badges de qualidade apenas quando necessário para parse auxiliar (ex.: Jogos do Dia). */
+internal fun stripQualityBadges(text: String): String =
+    text.replace(QUALITY_BADGE, "").replace(TRAILING_SEPARATORS, "").replace(MULTI_SPACE, " ").trim()
 
 fun cleanMediaTitle(raw: String): String {
     val cleaned = cleanText(raw)

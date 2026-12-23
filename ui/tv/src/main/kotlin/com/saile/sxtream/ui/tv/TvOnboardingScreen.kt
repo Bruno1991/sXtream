@@ -18,9 +18,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -28,10 +29,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.UserAgentPreset
+import com.saile.sxtream.feature.onboarding.OnboardingLoginMode
 import com.saile.sxtream.feature.onboarding.OnboardingViewModel
 import com.saile.sxtream.ui.design.SXtreamSpacing
 import com.saile.sxtream.ui.design.SlatePalette
-import kotlinx.coroutines.launch
 
 @Composable
 fun TvOnboardingScreen(
@@ -39,7 +40,16 @@ fun TvOnboardingScreen(
     onAuthenticated: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
-    val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onDispose { vm.stopQrSession() }
+    }
+
+    LaunchedEffect(state.mode) {
+        if (state.mode == OnboardingLoginMode.QR && state.qrSession == null && !state.qrLoading) {
+            vm.startQrSession(platform = "androidtv", onSuccess = onAuthenticated)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -50,7 +60,7 @@ fun TvOnboardingScreen(
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 680.dp)
+                .widthIn(max = 700.dp)
                 .fillMaxWidth()
                 .background(SlatePalette.Slate800, RoundedCornerShape(16.dp))
                 .padding(28.dp)
@@ -64,59 +74,149 @@ fun TvOnboardingScreen(
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
-                text = "Conecte sua conta Xtream Codes ou cole um link M3U para preencher automaticamente.",
+                text = "Entre com seu CPF (DezPila), código QR pelo celular ou dados Xtream / link M3U.",
                 color = SlatePalette.Slate100,
                 fontSize = 15.sp,
             )
 
-            TvTextField(
-                value = state.server,
-                onValueChange = vm::onServerChange,
-                label = "Servidor ou link M3U",
-                modifier = Modifier.initialFocus(),
-                placeholder = "http://servidor:8080",
-            )
-            // Um embaixo do outro: com controle que se apresenta como teclado, a seta para o lado só move o cursor.
-            TvTextField(
-                value = state.username,
-                onValueChange = vm::onUsernameChange,
-                label = "Usuário",
-            )
-            TvTextField(
-                value = state.password,
-                onValueChange = vm::onPasswordChange,
-                label = "Senha",
-                isPassword = true,
-            )
-
-            Text(
-                text = "User-Agent",
-                color = SlatePalette.Slate100,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UserAgentPreset.entries.forEach { preset ->
-                    TvButton(
-                        label = preset.label.substringBefore(" "),
-                        selected = state.userAgent == preset.value,
-                        onClick = { vm.onUserAgentChange(preset.value) },
-                    )
-                }
-            }
-
-            state.errorMessage?.let { err ->
-                Text(text = err, color = SlatePalette.Danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvButton(
-                    label = if (state.loading) "Conectando..." else "Testar e salvar",
-                    primary = true,
-                    enabled = !state.loading,
-                    onClick = { vm.submit(onSuccess = onAuthenticated) },
+                    label = "CPF (DezPila)",
+                    selected = state.mode == OnboardingLoginMode.CPF,
+                    modifier = if (state.mode == OnboardingLoginMode.CPF) Modifier.initialFocus() else Modifier,
+                    onClick = { vm.onModeChange(OnboardingLoginMode.CPF) },
                 )
+                TvButton(
+                    label = "Código QR",
+                    selected = state.mode == OnboardingLoginMode.QR,
+                    onClick = { vm.onModeChange(OnboardingLoginMode.QR) },
+                )
+                TvButton(
+                    label = "Xtream / M3U",
+                    selected = state.mode == OnboardingLoginMode.XTREAM,
+                    onClick = { vm.onModeChange(OnboardingLoginMode.XTREAM) },
+                )
+            }
+
+            when (state.mode) {
+                OnboardingLoginMode.CPF -> {
+                    TvTextField(
+                        value = state.cpf,
+                        onValueChange = vm::onCpfChange,
+                        label = "Digite seu CPF ou CNPJ",
+                        placeholder = "000.000.000-00",
+                    )
+                    Text(
+                        text = "Use o mesmo CPF da sua assinatura DezPila. Servidor e DNS reservas são preenchidos automaticamente.",
+                        color = SlatePalette.Slate100,
+                        fontSize = 13.sp,
+                    )
+                    state.errorMessage?.let { err ->
+                        Text(text = err, color = SlatePalette.Danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TvButton(
+                            label = if (state.loading) "Entrando..." else "Entrar com CPF",
+                            primary = true,
+                            enabled = !state.loading,
+                            onClick = { vm.submitCpf(deviceName = "Android TV", onSuccess = onAuthenticated) },
+                        )
+                    }
+                }
+
+                OnboardingLoginMode.QR -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SlatePalette.Slate900, RoundedCornerShape(12.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val qr = state.qrSession
+                        if (qr != null) {
+                            Text("Acesse no celular:", color = SlatePalette.Slate100, fontSize = 14.sp)
+                            Text(qr.shortUrl.ifBlank { qr.url }, color = SlatePalette.Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("e digite o código:", color = SlatePalette.Slate100, fontSize = 14.sp)
+                            Text(
+                                text = qr.formattedCode.ifBlank { "···" },
+                                color = SlatePalette.Slate50,
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 4.sp,
+                            )
+                        }
+                        state.qrStatusMessage?.let { msg ->
+                            Text(msg, color = SlatePalette.Slate100, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TvButton(
+                            label = if (state.qrLoading) "Gerando..." else "Gerar novo código",
+                            enabled = !state.qrLoading,
+                            onClick = { vm.startQrSession(platform = "androidtv", onSuccess = onAuthenticated) },
+                        )
+                    }
+                    state.errorMessage?.let { err ->
+                        Text(text = err, color = SlatePalette.Danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                OnboardingLoginMode.XTREAM -> {
+                    TvTextField(
+                        value = state.server,
+                        onValueChange = vm::onServerChange,
+                        label = "Servidor ou link M3U",
+                        placeholder = "http://servidor:8080",
+                    )
+                    TvTextField(
+                        value = state.backupServers,
+                        onValueChange = vm::onBackupServersChange,
+                        label = "DNS reservas (opcional, separados por vírgula)",
+                        placeholder = "http://dns-reserva.exemplo",
+                    )
+                    // Um embaixo do outro: com controle que se apresenta como teclado, a seta para o lado só move o cursor.
+                    TvTextField(
+                        value = state.username,
+                        onValueChange = vm::onUsernameChange,
+                        label = "Usuário",
+                    )
+                    TvTextField(
+                        value = state.password,
+                        onValueChange = vm::onPasswordChange,
+                        label = "Senha",
+                        isPassword = true,
+                    )
+
+                    Text(
+                        text = "User-Agent",
+                        color = SlatePalette.Slate100,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UserAgentPreset.entries.forEach { preset ->
+                            TvButton(
+                                label = preset.label.substringBefore(" "),
+                                selected = state.userAgent == preset.value,
+                                onClick = { vm.onUserAgentChange(preset.value) },
+                            )
+                        }
+                    }
+
+                    state.errorMessage?.let { err ->
+                        Text(text = err, color = SlatePalette.Danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TvButton(
+                            label = if (state.loading) "Conectando..." else "Testar e salvar",
+                            primary = true,
+                            enabled = !state.loading,
+                            onClick = { vm.submit(onSuccess = onAuthenticated) },
+                        )
+                    }
+                }
             }
         }
     }

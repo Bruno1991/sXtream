@@ -12,6 +12,7 @@ import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.core.model.ViewMode
 import com.saile.sxtream.core.parental.ParentalConfig
 import com.saile.sxtream.core.xtream.normalizeServerUrl
+import com.saile.sxtream.core.xtream.parseBackupServers
 import com.saile.sxtream.core.xtream.parseServerInput
 import com.saile.sxtream.feature.onboarding.SXtreamSession
 import com.saile.sxtream.feature.sync.LanSyncController
@@ -26,6 +27,7 @@ data class SettingsUiState(
     val profiles: List<Profile> = emptyList(),
     val activeProfile: Profile = Profile.MAIN,
     val server: String = "",
+    val backupServers: String = "",
     val username: String = "",
     val password: String = "",
     val userAgent: String = UserAgentPreset.DEFAULT_UA,
@@ -57,6 +59,7 @@ class SettingsViewModel(
             profiles = session.profiles.value,
             activeProfile = session.activeProfile.value,
             server = acc?.server.orEmpty(),
+            backupServers = acc?.backupServers.orEmpty().joinToString(", "),
             username = acc?.username.orEmpty(),
             password = acc?.password.orEmpty(),
             userAgent = acc?.effectiveUserAgent ?: UserAgentPreset.DEFAULT_UA,
@@ -97,6 +100,7 @@ class SettingsViewModel(
         }
     }
 
+    fun onBackupServersChange(value: String) = _state.update { it.copy(backupServers = value, error = null) }
     fun onUsernameChange(value: String) = _state.update { it.copy(username = value, error = null) }
     fun onPasswordChange(value: String) = _state.update { it.copy(password = value, error = null) }
 
@@ -123,11 +127,15 @@ class SettingsViewModel(
             return false
         }
         _state.update { it.copy(testing = true, error = null, feedback = null) }
+        val normalizedServer = normalizeServerUrl(cur.server).ifEmpty { cur.server.trim() }
+        val backups = parseBackupServers(cur.backupServers, normalizedServer)
         val account = Account(
-            server = normalizeServerUrl(cur.server).ifEmpty { cur.server.trim() },
+            server = normalizedServer,
             username = cur.username.trim(),
             password = cur.password,
             userAgent = cur.userAgent.trim(),
+            backupServers = backups,
+            panelCode = session.account.value?.panelCode.orEmpty(),
         )
         return when (val res = session.saveAccount(account)) {
             is AppResult.Ok -> {

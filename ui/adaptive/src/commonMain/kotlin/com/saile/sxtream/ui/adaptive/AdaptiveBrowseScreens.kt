@@ -249,14 +249,19 @@ fun <T : MediaItem> AdaptiveCatalogScreen(
                         "Nada nesta categoria."
                     },
                 )
-                else -> key(state.selectedCategoryId) { CatalogItems(state, columns, onOpen) }
+                else -> key(state.selectedCategoryId) { CatalogItems(state, columns, onOpen, vm::loadMore) }
             }
         }
     }
 }
 
 @Composable
-private fun <T : MediaItem> CatalogItems(state: CategoryGridState<T>, columns: GridCells, onOpen: (T) -> Unit) {
+private fun <T : MediaItem> CatalogItems(
+    state: CategoryGridState<T>,
+    columns: GridCells,
+    onOpen: (T) -> Unit,
+    onLoadMore: () -> Unit,
+) {
     if (state.layoutMode == ViewMode.GRID) {
         LazyVerticalGrid(
             columns = columns,
@@ -268,6 +273,18 @@ private fun <T : MediaItem> CatalogItems(state: CategoryGridState<T>, columns: G
         ) {
             items(state.visibleItems, key = { it.key }, contentType = { "capa" }) { item ->
                 AdaptiveMediaCard(item.title, item.iconUrl, item.kind, onClick = { onOpen(item) })
+            }
+            if (state.hasMore) {
+                item(key = "load_more") {
+                    LaunchedEffect(state.visibleItems.size) { onLoadMore() }
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (state.loadingMore) "Carregando mais..." else "Carregar mais",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
             }
         }
     } else {
@@ -290,6 +307,18 @@ private fun <T : MediaItem> CatalogItems(state: CategoryGridState<T>, columns: G
                 ) {
                     AdaptivePoster(item.iconUrl, item.title, Modifier.size(width = 46.dp, height = 68.dp), cornerRadius = 8.dp)
                     TitleAndDetail(item.title, "", Modifier.weight(1f))
+                }
+            }
+            if (state.hasMore) {
+                item(key = "load_more") {
+                    LaunchedEffect(state.visibleItems.size) { onLoadMore() }
+                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (state.loadingMore) "Carregando mais..." else "Carregar mais",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ import com.saile.sxtream.core.epg.epgNowNext
 import com.saile.sxtream.core.model.EpgNowNext
 import com.saile.sxtream.core.model.Episode
 import com.saile.sxtream.core.model.LiveChannel
+import com.saile.sxtream.core.model.LiveFormat
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
@@ -15,7 +16,9 @@ import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.player.PlayerState
 import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +44,7 @@ data class PlayerUiState(
     val overlayVisible: Boolean = true,
     val trackDialogOpen: Boolean = false,
     val numericBuffer: String = "",
+    val liveFormat: LiveFormat = LiveFormat.TS,
 ) {
     val isLive: Boolean get() = request?.live == true
 }
@@ -49,6 +53,7 @@ class PlayerViewModel(
     private val session: SXtreamSession,
     val controller: PlayerController,
 ) {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val playerState: StateFlow<PlayerState> = controller.state
 
     private val _ui = MutableStateFlow(PlayerUiState())
@@ -90,6 +95,7 @@ class PlayerViewModel(
             channelList = channelList,
             currentChannelIndex = idx,
             overlayVisible = true,
+            liveFormat = session.prefs.value.liveFormat,
         )
         controller.load(req)
         controller.play()
@@ -217,6 +223,15 @@ class PlayerViewModel(
         controller.setAspect(next)
     }
 
+    /** Alterna rapidamente entre TS e HLS (m3u8) no canal ao vivo atual, persistindo a preferência. */
+    suspend fun toggleLiveFormat() {
+        val current = _ui.value
+        val channel = current.liveChannel ?: return
+        val nextFmt = if (session.prefs.value.liveFormat == LiveFormat.TS) LiveFormat.M3U8 else LiveFormat.TS
+        session.updatePrefs { it.copy(liveFormat = nextFmt) }
+        playLive(channel, current.channelList)
+    }
+
     fun showOverlay() = _ui.update { it.copy(overlayVisible = true) }
     fun hideOverlay() = _ui.update { it.copy(overlayVisible = false) }
     fun openTrackDialog() = _ui.update { it.copy(trackDialogOpen = true, overlayVisible = true) }
@@ -244,7 +259,16 @@ class PlayerViewModel(
 
     /** Sai do player. O estado volta ao vazio para atalhos de teclado não trocarem de canal com a tela fechada. */
     fun stop() {
-        saveProgress()
+        val current = _ui.value
+        val st = controller.state.value
+        val item: MediaItem? = if (current.isLive) null else (current.movie ?: current.series)
+        val epRef = current.episode?.toRef()
+        if (item != null && st.positionMs >= 5_000L) {
+            val completed = st.durationMs > 0L && st.positionMs >= (st.durationMs * 92L / 100L)
+            ioScope.launch {
+                session.recordPlayback(item, st.positionMs, st.durationMs, completed, epRef)
+            }
+        }
         controller.stop()
         lockedPlayback = null
         _ui.value = PlayerUiState()

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saile.sxtream.core.model.LiveFormat
 import com.saile.sxtream.core.player.AspectMode
 import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.player.PlayerStatus
@@ -271,6 +272,14 @@ fun AdaptivePlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (ui.isLive) {
+                        OutlinedButton(onClick = { scope.launch { vm.toggleLiveFormat() } }) {
+                            Text(
+                                "Formato: ${if (ui.liveFormat == LiveFormat.TS) "TS" else "HLS"}",
+                                color = SlatePalette.Slate50,
+                            )
+                        }
+                    }
                     OutlinedButton(onClick = vm::openTrackDialog) { Text("Áudio / Legendas", color = SlatePalette.Slate50) }
                     OutlinedButton(onClick = vm::cycleAspectMode) {
                         Text("Tela: ${adaptiveAspectLabel(pState.aspectMode)}", color = SlatePalette.Slate50)

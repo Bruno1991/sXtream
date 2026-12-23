@@ -22,12 +22,26 @@ data class Account(
     val username: String,
     val password: String,
     val userAgent: String = "",
+    /** DNS reservas usados automaticamente em caso de falha de rede/timeout no servidor principal. */
+    val backupServers: List<String> = emptyList(),
+    /** Código do painel remoto (ex.: DezPila/CRD Hub), quando autenticado via painel/CPF. */
+    val panelCode: String = "",
 ) {
     val effectiveUserAgent: String
         get() = userAgent.trim().ifEmpty { UserAgentPreset.DEFAULT_UA }
 
+    /** Lista ordenada e sem duplicatas: servidor principal seguido dos DNS reservas válidos. */
+    fun allServers(): List<String> = buildList {
+        val primary = server.trim().trimEnd('/')
+        if (primary.isNotEmpty()) add(primary)
+        backupServers.forEach { raw ->
+            val clean = raw.trim().trimEnd('/')
+            if (clean.isNotEmpty() && clean !in this) add(clean)
+        }
+    }
+
     /** Nunca expõe a senha (logs, mensagens de erro, interpolação acidental). */
-    override fun toString(): String = "Account(server=$server, username=$username, password=***)"
+    override fun toString(): String = "Account(server=$server, username=$username, password=***, backups=${backupServers.size})"
 }
 
 @Serializable

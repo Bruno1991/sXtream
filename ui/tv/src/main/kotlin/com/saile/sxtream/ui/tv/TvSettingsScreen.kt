@@ -120,6 +120,11 @@ fun TvSettingsScreen(
                             onValueChange = vm::onServerChange,
                             label = "Servidor ou link M3U",
                         )
+                        TvTextField(
+                            value = state.backupServers,
+                            onValueChange = vm::onBackupServersChange,
+                            label = "DNS reservas (opcional, separados por vírgula)",
+                        )
                         // Um embaixo do outro: com controle que se apresenta como teclado, a seta para o lado só move o cursor.
                         TvTextField(
                             value = state.username,

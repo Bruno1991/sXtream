@@ -21,6 +21,9 @@ data class CategoryGridState<T : MediaItem>(
     val loading: Boolean = false,
     /** Trocou de categoria e os itens ainda não chegaram. */
     val itemsLoading: Boolean = false,
+    /** Carregando mais itens paginados na visão "Todos". */
+    val loadingMore: Boolean = false,
+    val hasMore: Boolean = false,
     val error: String? = null,
     val categories: List<Category> = emptyList(),
     /** `null` é "Todos"; [MY_LIST_CATEGORY] são os favoritos. */
@@ -32,7 +35,7 @@ data class CategoryGridState<T : MediaItem>(
 
 /**
  * Grade de filmes ou séries por categoria. Lê do banco só a categoria aberta, guarda as últimas em memória e
- * não recarrega ao voltar para a aba se nada mudou.
+ * não recarrega ao voltar para a aba se nada mudou. Na visão "Todos", pagina via SQLDelight (`LIMIT`/`OFFSET`).
  */
 open class CategoryGridViewModel<T : MediaItem>(
     session: SXtreamSession,
@@ -50,6 +53,7 @@ open class CategoryGridViewModel<T : MediaItem>(
     val state: StateFlow<CategoryGridState<T>> = _state.asStateFlow()
 
     private var itemsJob: Job? = null
+    private var allOffset: Int = 0
 
     private val recent = object : LinkedHashMap<String, List<T>>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<T>>?) = size > 6
@@ -57,6 +61,7 @@ open class CategoryGridViewModel<T : MediaItem>(
 
     override fun reset() {
         itemsJob?.cancel()
+        allOffset = 0
         _state.value = CategoryGridState(loading = true)
     }
 
@@ -86,12 +91,14 @@ open class CategoryGridViewModel<T : MediaItem>(
             current == MY_LIST_CATEGORY || cats.any { it.id == current } -> current
             else -> cats.firstOrNull()?.id
         }
-        val items = itemsOf(selected)
+        val (items, hasMore) = itemsOf(selected)
         _state.update {
             // Se a pessoa já trocou de categoria durante a carga, vale a escolha dela.
             val keepItems = it.selectedCategoryId != current && it.categories.isNotEmpty()
             it.copy(
                 loading = false,
+                loadingMore = false,
+                hasMore = if (keepItems) it.hasMore else hasMore,
                 error = null,
                 categories = cats,
                 selectedCategoryId = if (keepItems) it.selectedCategoryId else selected,
@@ -104,16 +111,46 @@ open class CategoryGridViewModel<T : MediaItem>(
     }
 
     @Suppress("UNCHECKED_CAST")
-    private suspend fun itemsOf(categoryId: String?): List<T> {
+    private suspend fun itemsOf(categoryId: String?): Pair<List<T>, Boolean> {
         if (categoryId == MY_LIST_CATEGORY) {
             val favorites = session.userData.getFavorites(session.activeProfile.value.id).filter { it.kind == kind }
-            return session.filterAndSortItems(session.catalog.getMediaByKeys(favorites.map { it.itemKey }), SortOrder.PANEL) as List<T>
+            val list = session.filterAndSortItems(session.catalog.getMediaByKeys(favorites.map { it.itemKey }), SortOrder.PANEL) as List<T>
+            return list to false
         }
         if (categoryId == null) {
-            return ((session.loadCatalog(kind) as? AppResult.Ok)?.value?.items.orEmpty()) as List<T>
+            allOffset = 0
+            val (page, more) = session.catalogPage(kind, limit = PAGE_SIZE, offset = 0)
+            allOffset = PAGE_SIZE
+            return (page as List<T>) to more
         }
-        synchronized(recent) { recent[categoryId] }?.let { return it }
-        return (session.categoryItems(kind, categoryId) as List<T>).also { synchronized(recent) { recent[categoryId] = it } }
+        synchronized(recent) { recent[categoryId] }?.let { return it to false }
+        val list = (session.categoryItems(kind, categoryId) as List<T>).also { synchronized(recent) { recent[categoryId] = it } }
+        return list to false
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun loadMore() {
+        val st = _state.value
+        if (st.selectedCategoryId != null || !st.hasMore || st.loadingMore || st.loading) return
+        _state.update { it.copy(loadingMore = true) }
+        val offset = allOffset
+        scope.launch {
+            val (page, more) = session.catalogPage(kind, limit = PAGE_SIZE, offset = offset)
+            allOffset = offset + PAGE_SIZE
+            _state.update { cur ->
+                if (cur.selectedCategoryId != null) {
+                    cur.copy(loadingMore = false)
+                } else {
+                    val existing = cur.visibleItems.mapTo(HashSet()) { it.key }
+                    val appended = (page as List<T>).filter { it.key !in existing }
+                    cur.copy(
+                        loadingMore = false,
+                        hasMore = more,
+                        visibleItems = cur.visibleItems + appended,
+                    )
+                }
+            }
+        }
     }
 
     fun selectCategory(categoryId: String?) {
@@ -128,12 +165,20 @@ open class CategoryGridViewModel<T : MediaItem>(
             it.copy(
                 selectedCategoryId = categoryId,
                 itemsLoading = ready == null && it.selectedCategoryId != categoryId,
+                loadingMore = false,
+                hasMore = false,
                 visibleItems = ready ?: if (it.selectedCategoryId == categoryId) it.visibleItems else emptyList(),
             )
         }
         itemsJob = scope.launch {
-            val items = ready ?: itemsOf(categoryId)
-            _state.update { if (it.selectedCategoryId == categoryId) it.copy(itemsLoading = false, visibleItems = items) else it }
+            val (items, hasMore) = if (ready != null) ready to false else itemsOf(categoryId)
+            _state.update {
+                if (it.selectedCategoryId == categoryId) {
+                    it.copy(itemsLoading = false, hasMore = hasMore, visibleItems = items)
+                } else {
+                    it
+                }
+            }
             session.rememberCategory(kind, categoryId.orEmpty())
         }
     }
@@ -147,5 +192,9 @@ open class CategoryGridViewModel<T : MediaItem>(
     fun setSortOrder(order: SortOrder) {
         session.updatePrefs { it.copy(sortOrder = order) }
         scope.launch { load() }
+    }
+
+    companion object {
+        const val PAGE_SIZE = 120
     }
 }

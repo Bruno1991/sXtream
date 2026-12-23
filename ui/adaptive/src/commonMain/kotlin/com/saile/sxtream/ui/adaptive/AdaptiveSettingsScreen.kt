@@ -128,6 +128,11 @@ fun AdaptiveSettingsScreen(
             item(key = "set_xtream") {
                 AdaptiveSettingsCard(title = "Dados Xtream") {
                     AdaptiveTextField(state.server, vm::onServerChange, "Servidor ou link M3U")
+                    AdaptiveTextField(
+                        state.backupServers,
+                        vm::onBackupServersChange,
+                        "DNS reservas (opcional, separados por vírgula)",
+                    )
                     AdaptiveTextField(state.username, vm::onUsernameChange, "Usuário")
                     AdaptiveTextField(state.password, vm::onPasswordChange, "Senha", isPassword = true)
 

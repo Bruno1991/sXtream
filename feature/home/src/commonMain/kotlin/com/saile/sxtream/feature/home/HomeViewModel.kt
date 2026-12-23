@@ -57,6 +57,7 @@ data class HomeUiState(
     val error: String? = null,
     val banners: List<HomeBanner> = emptyList(),
     val gamesOfDay: List<GameOfDayItem> = emptyList(),
+    val topTen: List<MediaItem> = emptyList(),
     val continueWatching: List<PlaybackProgress> = emptyList(),
     val favorites: List<Favorite> = emptyList(),
     val shelves: List<HomeShelf> = emptyList(),
@@ -113,6 +114,18 @@ class HomeViewModel(
             .mapNotNull { shelf -> shelf.items.firstOrNull { it.iconUrl.isNotBlank() }?.let { HomeBanner(it, shelf.title) } }
             .distinctBy { it.item.key }
             .take(MAX_BANNERS)
+        val topTen = shelves
+            .filter { it.kind != MediaKind.LIVE }
+            .flatMap { it.items }
+            .distinctBy { it.key }
+            .sortedByDescending { item ->
+                when (item) {
+                    is Movie -> item.rating
+                    is Series -> item.rating
+                    is LiveChannel -> 0.0
+                }
+            }
+            .take(10)
         val error = results.values.filterIsInstance<AppResult.Err>().firstOrNull()?.error?.message
         val gameItems = games.await()
 
@@ -123,6 +136,7 @@ class HomeViewModel(
                 error = if (shelves.isEmpty()) error else null,
                 banners = banners.map { b -> known[b.item.key]?.let { b.copy(backdropUrl = it.backdropUrl, plot = it.plot) } ?: b },
                 gamesOfDay = gameItems,
+                topTen = topTen,
                 shelves = shelves,
             )
         }

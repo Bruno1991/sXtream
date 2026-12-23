@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saile.sxtream.core.model.GameState
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.Movie
@@ -119,9 +120,19 @@ fun TvHomeScreen(
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
                         items(state.gamesOfDay, key = { "game_${it.channel.id}" }) { g ->
+                            val statusLabel = when (g.state) {
+                                GameState.LIVE -> "AO VIVO"
+                                GameState.ENDED -> "Encerrado"
+                                GameState.UPCOMING -> g.game.hour.ifBlank { "Hoje" }
+                            }
+                            val statusColor = when (g.state) {
+                                GameState.LIVE -> SlatePalette.Success
+                                GameState.ENDED -> SlatePalette.Slate500
+                                GameState.UPCOMING -> SlatePalette.Slate50
+                            }
                             TvCardSurface(onClick = { onOpenLive(g.channel, emptyList()) }) {
                                 Column(
-                                    modifier = Modifier.width(260.dp).padding(16.dp),
+                                    modifier = Modifier.width(272.dp).padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Row(
@@ -129,20 +140,18 @@ fun TvHomeScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            text = g.game.championship.ifBlank { "Ao vivo" },
+                                            text = g.game.championship.ifBlank { "Esportes" },
                                             color = SlatePalette.Slate100,
                                             fontSize = 12.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (g.game.hour.isNotBlank()) {
-                                            Text(
-                                                text = g.game.hour,
-                                                color = SlatePalette.Slate50,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
+                                        Text(
+                                            text = statusLabel,
+                                            color = statusColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                     }
                                     Text(
                                         text = "${g.game.homeTeam} x ${g.game.awayTeam}",
@@ -154,6 +163,31 @@ fun TvHomeScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Top 10
+            if (state.topTen.isNotEmpty()) {
+                item(key = "row_top_ten") {
+                    TvShelfTitle("Top 10")
+                    LazyRow(
+                        modifier = Modifier.focusRestorer(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                    ) {
+                        items(state.topTen.withIndex().toList(), key = { "tv_top_${it.value.key}" }) { (index, item) ->
+                            TvMediaCard(
+                                item = item,
+                                onClick = {
+                                    when (item) {
+                                        is LiveChannel -> onOpenLive(item, emptyList())
+                                        is Movie -> onOpenMovie(item)
+                                        is Series -> onOpenSeries(item)
+                                    }
+                                },
+                            )
                         }
                     }
                 }

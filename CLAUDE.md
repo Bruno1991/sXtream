@@ -55,8 +55,15 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
   Telas novas que listam catálogo herdam de `CatalogViewModel` e chamam `vm.load()` e depois `vm.keepUpdated()`.
 - **Fluidez se mede na prévia:** Compose em APK debug engasga muito mais. Use `assemblePrevia` (não depurável, R8) para
   testar no aparelho e medir com `dumpsys gfxinfo`; instala por cima do debug, pois a assinatura é a mesma.
-- **Só a categoria aberta é lida do banco:** `openCatalog` devolve as categorias e `categoryItems` os itens. Não use
-  `loadCatalog` (catálogo inteiro) para filmes e séries; passam de 20 mil itens.
+- **Só a categoria aberta é lida do banco:** `openCatalog` devolve as categorias e `categoryItems` os itens. Na visão
+  "Todos" de filmes/séries, `CategoryGridViewModel` pagina via `SXtreamSession.catalogPage` (`LIMIT`/`OFFSET`, 120 por
+  página) em vez de carregar o catálogo inteiro (`loadCatalog`).
+- **Categorias Ao Vivo unificadas por qualidade/codec:** `mergeLiveCategories` (`core/xtream/TextCleaner.kt`) agrupa
+  subdiretórios duplicados por qualidade/codec ou prefixo (ex.: `Canais | SBT`, `SBT H264`, `SBT H265`, `SBT Full HD`
+  → `SBT`) e preserva/herda a tag de qualidade (`HD`, `Full HD`, `4K`, `H264`, `H265`) no nome de cada canal.
+- **API DezPila (CRD Hub) e failover multi-DNS:** `DezPilaApiClient` (`core/xtream`) oferece login por CPF/CNPJ,
+  resolução automática de DNS principal/reserva e pareamento por Código QR (sem downgrade HTTPS→HTTP); `XtreamClient`
+  rotaciona automaticamente para `Account.backupServers` em falhas de rede/timeout.
 - **Busca FTS com `CROSS JOIN`:** com `INNER JOIN` o SQLite varre os itens e repete o `MATCH` em cada um (segundos).
 - **Bloqueio por PIN é conferido no player** (`PlayerViewModel.heldByPin`), por onde tudo toca; a tela não precisa
   conferir. Ao sair use `stop()`, que fecha a conexão: há painéis que só aceitam uma.

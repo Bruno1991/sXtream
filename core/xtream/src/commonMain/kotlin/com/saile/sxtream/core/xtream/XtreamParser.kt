@@ -10,6 +10,7 @@ import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
 import com.saile.sxtream.core.model.MovieDetails
+import com.saile.sxtream.core.model.Quality
 import com.saile.sxtream.core.model.Season
 import com.saile.sxtream.core.model.Series
 import com.saile.sxtream.core.model.SeriesDetails
@@ -123,7 +124,7 @@ object XtreamParser {
                 num = intVal(obj["num"]),
                 searchText = "${searchKey(title)} ${searchKey(rawName)}".trim(),
                 epgChannelId = str(obj["epg_channel_id"]),
-                quality = qualityOf(rawName),
+                quality = Quality.NONE,
                 archiveDays = if (intVal(obj["tv_archive"]) == 1) maxOf(1, intVal(obj["tv_archive_duration"])) else 0,
                 directSource = direct,
             )

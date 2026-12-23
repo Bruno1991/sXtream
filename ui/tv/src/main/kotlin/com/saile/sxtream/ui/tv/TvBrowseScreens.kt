@@ -204,7 +204,7 @@ fun TvMoviesScreen(
     }
 
     TvCatalogScaffold(
-        title = "Filmes (${state.visibleItems.size})",
+        title = "Filmes (${state.visibleItems.size}${if (state.hasMore) "+" else ""})",
         categories = state.categories,
         selectedCategoryId = state.selectedCategoryId,
         layoutMode = state.layoutMode,
@@ -214,6 +214,9 @@ fun TvMoviesScreen(
         onCycleSort = { vm.setSortOrder(nextSort(state.sortOrder)) },
         onRefresh = { scope.launch { vm.load(true) } },
         items = state.visibleItems,
+        hasMore = state.hasMore,
+        loadingMore = state.loadingMore,
+        onLoadMore = vm::loadMore,
         onItemClick = onOpenMovie,
     )
 }
@@ -231,7 +234,7 @@ fun TvSeriesScreen(
     }
 
     TvCatalogScaffold(
-        title = "Séries (${state.visibleItems.size})",
+        title = "Séries (${state.visibleItems.size}${if (state.hasMore) "+" else ""})",
         categories = state.categories,
         selectedCategoryId = state.selectedCategoryId,
         layoutMode = state.layoutMode,
@@ -241,6 +244,9 @@ fun TvSeriesScreen(
         onCycleSort = { vm.setSortOrder(nextSort(state.sortOrder)) },
         onRefresh = { scope.launch { vm.load(true) } },
         items = state.visibleItems,
+        hasMore = state.hasMore,
+        loadingMore = state.loadingMore,
+        onLoadMore = vm::loadMore,
         onItemClick = onOpenSeries,
     )
 }
@@ -299,6 +305,9 @@ private fun <T : com.saile.sxtream.core.model.MediaItem> TvCatalogScaffold(
     onCycleSort: () -> Unit,
     onRefresh: () -> Unit,
     items: List<T>,
+    hasMore: Boolean = false,
+    loadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
     onItemClick: (T) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -337,6 +346,15 @@ private fun <T : com.saile.sxtream.core.model.MediaItem> TvCatalogScaffold(
                         items(items, key = { it.key }) { item ->
                             TvMediaCard(item = item, modifier = Modifier.fillMaxWidth(), onClick = { onItemClick(item) })
                         }
+                        if (hasMore) {
+                            item(key = "tv_load_more") {
+                                TvButton(
+                                    label = if (loadingMore) "Carregando..." else "Carregar mais",
+                                    enabled = !loadingMore,
+                                    onClick = onLoadMore,
+                                )
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -366,6 +384,15 @@ private fun <T : com.saile.sxtream.core.model.MediaItem> TvCatalogScaffold(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                            }
+                        }
+                        if (hasMore) {
+                            item(key = "tv_load_more_list") {
+                                TvButton(
+                                    label = if (loadingMore) "Carregando..." else "Carregar mais",
+                                    enabled = !loadingMore,
+                                    onClick = onLoadMore,
+                                )
                             }
                         }
                     }
