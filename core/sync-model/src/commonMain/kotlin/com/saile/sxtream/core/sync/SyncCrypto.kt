@@ -11,17 +11,18 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Criptografia autenticada (AES-256-GCM) para troca de dados na rede local (LAN), protocolo v2.
+ * Criptografia autenticada (AES-256-GCM) para troca de dados na rede local (LAN), protocolo v3.
  *
  * Limitação conhecida: a chave ainda é derivada da conta Xtream (a especificação pede chave de grupo aleatória com
  * pareamento ECDH/SAS; ver docs/REVISAO-2026-12-19.md). Para reduzir o risco até lá:
- * - PBKDF2-HMAC-SHA256 com 210 mil iterações e sal por conta (servidor + usuário), sem tabela pré-calculada global;
+ * - PBKDF2-HMAC-SHA256 com 210 mil iterações e sal por usuário, sem tabela pré-calculada global;
+ * - o servidor fica de fora da chave: o mesmo painel atende por vários endereços (DNS principal e reservas);
  * - a tag de descoberta é um HMAC sobre a chave derivada, então testar uma senha a partir de um pacote UDP custa
  *   o PBKDF2 inteiro (na 1.0.x era um SHA-256 de uma passada da senha, enviado em broadcast).
  */
 object SyncCrypto {
-    private const val TAG_LABEL = "sxtream-lan-tag-v2"
-    private const val KEY_SALT_PREFIX = "sxtream-lan-key-v2|"
+    private const val TAG_LABEL = "sxtream-lan-tag-v3"
+    private const val KEY_SALT_PREFIX = "sxtream-lan-key-v3|"
     private const val PBKDF2_ITERATIONS = 210_000
     private const val KEY_BITS = 256
     private const val IV_BYTES = 12
@@ -44,7 +45,7 @@ object SyncCrypto {
     fun deriveKey(account: Account): SecretKey {
         val seed = canonicalSeed(account)
         if (seed == cachedSeed) cachedKey?.let { return it }
-        val salt = "$KEY_SALT_PREFIX${account.server.trim().trimEnd('/').lowercase()}|${account.username.trim()}"
+        val salt = "$KEY_SALT_PREFIX${account.username.trim()}"
         val spec = PBEKeySpec(seed.toCharArray(), salt.toByteArray(Charsets.UTF_8), PBKDF2_ITERATIONS, KEY_BITS)
         val raw = try {
             SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
@@ -82,5 +83,5 @@ object SyncCrypto {
     }
 
     private fun canonicalSeed(account: Account): String =
-        "${account.server.trim().trimEnd('/').lowercase()}|${account.username.trim()}|${account.password}"
+        "${account.username.trim()}|${account.password}"
 }

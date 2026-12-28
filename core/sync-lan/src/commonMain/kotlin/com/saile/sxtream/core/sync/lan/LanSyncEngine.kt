@@ -321,9 +321,9 @@ class LanSyncEngine(
 
     companion object {
         const val DEFAULT_DISCOVERY_PORT = 48_621
-        // v2: chave e tag mudaram; aparelhos na 1.0.x não sincronizam com os novos.
-        private const val MSG_PROBE = "SXSYNC2"
-        private const val MSG_ACK = "SXSYNC2_ACK"
+        // v3: o servidor saiu da chave; aparelhos até a 1.2.2 não sincronizam com os novos.
+        private const val MSG_PROBE = "SXSYNC3"
+        private const val MSG_ACK = "SXSYNC3_ACK"
         private const val MAX_PAYLOAD_BYTES = 1024 * 1024
         private const val MAX_CONCURRENT_CONNECTIONS = 4
     }

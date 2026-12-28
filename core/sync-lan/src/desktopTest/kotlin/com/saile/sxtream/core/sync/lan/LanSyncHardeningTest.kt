@@ -58,8 +58,8 @@ class LanSyncHardeningTest {
     }
 
     @Test
-    fun `mesma senha em servidores diferentes gera chaves diferentes`() {
-        val other = account.copy(server = "http://outro.painel:8080")
+    fun `mesma senha com usuários diferentes gera chaves diferentes`() {
+        val other = account.copy(username = "outro")
         val a = SyncCrypto.deriveKey(account).encoded
         val b = SyncCrypto.deriveKey(other).encoded
         assertEquals(32, a.size)

@@ -20,12 +20,18 @@ class KodiInteropTest {
 
     @Test
     fun `decifra o que o add-on do Kodi cifrou`() {
-        assertEquals("62fdb8104b9dd253", SyncCrypto.accountTag(account))
-        val payload = ("0c16389ae2c8e2873ae03c37f635350709cfafd05e8777c9306efc5c37232184a5c90ed335ab9f6b41272b30d4f76c" +
-            "21b991e51a75895790f44637462be78bc8").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertEquals("5d47b0a4a323fc4f", SyncCrypto.accountTag(account))
+        val payload = ("5f091fa11b95910eb708e9dfd955fb25cd34af499649efcfcf6065208606af5369fe47ac7ba8f3a478cc982f531de8" +
+            "a103b53fea2f2d3e0d880a581fc583de3e").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val plain = SyncCrypto.decrypt(payload, SyncCrypto.deriveKey(account), SyncCrypto.accountTag(account))
         assertNotNull(plain)
         assertEquals("""{"origem":"kodi","título":"Ação"}""", String(plain, Charsets.UTF_8))
+    }
+
+    @Test
+    fun `outro endereço do mesmo painel é a mesma conta`() {
+        val otherDns = account.copy(server = "https://dns2.exemplo")
+        assertEquals(SyncCrypto.accountTag(account), SyncCrypto.accountTag(otherDns))
     }
 
     @Test
