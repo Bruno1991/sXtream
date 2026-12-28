@@ -22,7 +22,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.util.Base64
+import kotlin.io.encoding.Base64
 
 private val NULL_LITERAL_RE = Regex("""^(?:null|undefined|none)$""", RegexOption.IGNORE_CASE)
 
@@ -313,7 +313,7 @@ object XtreamParser {
             trimmed.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' }
         if (!looksBase64) return cleanText(trimmed)
         val decoded = runCatching {
-            val bytes = Base64.getDecoder().decode(trimmed)
+            val bytes = Base64.decode(trimmed)
             String(bytes, Charsets.UTF_8)
         }.getOrNull() ?: return cleanText(trimmed)
         val printable = decoded.none { it == '\uFFFD' || (it.code < 32 && it != '\n' && it != '\r' && it != '\t') }

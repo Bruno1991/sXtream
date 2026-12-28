@@ -73,8 +73,8 @@ fun AdaptivePlayerScreen(
 
     AdaptivePlayerFullscreenEffect(fullscreen = ui.locked == null)
 
-    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, pState.status, dragged != null) {
-        if (dragged == null && ui.overlayVisible && !ui.trackDialogOpen && pState.status == PlayerStatus.READY) {
+    LaunchedEffect(ui.overlayVisible, ui.dialogOpen, pState.status, dragged != null) {
+        if (dragged == null && ui.overlayVisible && !ui.dialogOpen && pState.status == PlayerStatus.READY) {
             delay(4_500L)
             vm.hideOverlay()
         }
@@ -95,6 +95,7 @@ fun AdaptivePlayerScreen(
     AdaptiveBackHandler {
         when {
             ui.trackDialogOpen -> vm.closeTrackDialog()
+            ui.qualityDialogOpen -> vm.closeQualityDialog()
             ui.overlayVisible && ui.locked == null -> vm.hideOverlay()
             else -> {
                 vm.stop()
@@ -272,6 +273,9 @@ fun AdaptivePlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (ui.qualities.isNotEmpty()) {
+                        OutlinedButton(onClick = vm::openQualityDialog) { Text("Qualidade", color = SlatePalette.Slate50) }
+                    }
                     if (ui.isLive) {
                         OutlinedButton(onClick = { scope.launch { vm.toggleLiveFormat() } }) {
                             Text(
@@ -291,6 +295,16 @@ fun AdaptivePlayerScreen(
                     }
                 }
             }
+        }
+
+        if (ui.qualityDialogOpen) {
+            AdaptiveQualityDialog(
+                title = ui.liveChannel?.title.orEmpty(),
+                qualities = ui.qualities,
+                currentId = ui.liveChannel?.id,
+                onSelect = { scope.launch { vm.playQuality(it) } },
+                onDismiss = vm::closeQualityDialog,
+            )
         }
 
         if (ui.trackDialogOpen) {

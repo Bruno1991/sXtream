@@ -92,6 +92,16 @@ enum class SortOrder { PANEL, NAME, RECENT }
 @Serializable
 enum class ViewMode { GRID, LIST }
 
+/** Limite de qualidade ao vivo. Automática fica em Full HD: 4K trava em boa parte dos Fire Stick e TV box. */
+@Serializable
+enum class LiveMaxQuality(val label: String, val quality: Quality) {
+    AUTO("Automática", Quality.FHD),
+    UHD_4K("4K", Quality.UHD_4K),
+    FHD("Full HD", Quality.FHD),
+    HD("HD", Quality.HD),
+    SD("SD", Quality.SD),
+}
+
 @Serializable
 data class DisplayPrefs(
     val liveFormat: LiveFormat = LiveFormat.TS,
@@ -101,4 +111,14 @@ data class DisplayPrefs(
     val seriesViewMode: ViewMode = ViewMode.GRID,
     /** Última categoria aberta por tipo (`MediaKind.name`); vazio significa "Todos". */
     val lastCategories: Map<String, String> = emptyMap(),
-)
+    val liveMaxQuality: LiveMaxQuality = LiveMaxQuality.AUTO,
+    /** Velocidade da internet em Mb/s, para escolher a qualidade; 0 é sem limite. */
+    val liveBandwidthMbps: Int = 0,
+    val guideEnabled: Boolean = true,
+    val guideHours: Int = 6,
+) {
+    companion object {
+        val BANDWIDTH_OPTIONS = listOf(0, 5, 10, 20, 30, 50)
+        val GUIDE_HOURS_OPTIONS = listOf(4, 6, 12, 24)
+    }
+}

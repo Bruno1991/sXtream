@@ -5,6 +5,7 @@ import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.AccountInfo
 import com.saile.sxtream.core.model.DisplayPrefs
 import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.LiveMaxQuality
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.model.SortOrder
@@ -16,12 +17,24 @@ import com.saile.sxtream.core.xtream.parseBackupServers
 import com.saile.sxtream.core.xtream.parseServerInput
 import com.saile.sxtream.feature.onboarding.SXtreamSession
 import com.saile.sxtream.feature.sync.LanSyncController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class PinDialogMode { NONE, CREATE, VERIFY }
+
+/** Seletor de arquivos que a tela deve abrir para o backup dos favoritos. */
+enum class BackupRequest { SAVE, OPEN }
+
+const val BACKUP_FILE_NAME = "sxtream_favoritos.json"
 
 data class SettingsUiState(
     val profiles: List<Profile> = emptyList(),
@@ -40,6 +53,10 @@ data class SettingsUiState(
     val syncingLan: Boolean = false,
     val refreshingCatalog: Boolean = false,
     val syncStatus: String? = null,
+    val refreshingGuide: Boolean = false,
+    val guideStatus: String = "",
+    val backupRequest: BackupRequest? = null,
+    val backupStatus: String? = null,
     val feedback: String? = null,
     val error: String? = null,
     val pinDialogMode: PinDialogMode = PinDialogMode.NONE,
@@ -50,6 +67,8 @@ class SettingsViewModel(
     private val session: SXtreamSession,
     private val lanSync: LanSyncController? = null,
 ) {
+    /** Downloads e sincronização seguem até o fim mesmo se a pessoa trocar de aba. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(buildSnapshot())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
@@ -67,6 +86,7 @@ class SettingsViewModel(
             prefs = session.prefs.value,
             parental = session.parental.value,
             parentalUnlocked = session.parentalPolicy.isTemporarilyUnlocked(),
+            guideStatus = guideStatus(),
         )
     }
 
@@ -79,6 +99,9 @@ class SettingsViewModel(
                 refreshingCatalog = it.refreshingCatalog,
                 syncingLan = it.syncingLan,
                 syncStatus = it.syncStatus,
+                refreshingGuide = it.refreshingGuide,
+                backupRequest = it.backupRequest,
+                backupStatus = it.backupStatus,
             )
         }
     }
@@ -176,6 +199,72 @@ class SettingsViewModel(
         _state.update { it.copy(prefs = updated) }
     }
 
+    fun setLiveMaxQuality(quality: LiveMaxQuality) {
+        val updated = session.updatePrefs { it.copy(liveMaxQuality = quality) }
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    fun setLiveBandwidth(mbps: Int) {
+        val updated = session.updatePrefs { it.copy(liveBandwidthMbps = mbps) }
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    // ---------- Guia de programação ----------
+
+    private fun guideStatus(): String {
+        if (!session.prefs.value.guideEnabled) return "Guia completo desligado: a programação vem do painel, canal por canal."
+        val updated = session.guide.updatedAtMillis() ?: return "Guia completo ainda não baixado. Sozinho, ele só baixa no Wi-Fi."
+        return "Guia atualizado em ${SimpleDateFormat("dd/MM 'às' HH:mm", Locale.ROOT).format(Date(updated))}."
+    }
+
+    fun setGuideEnabled(enabled: Boolean) {
+        session.setGuideEnabled(enabled)
+        _state.update { it.copy(prefs = session.prefs.value, guideStatus = guideStatus()) }
+    }
+
+    fun setGuideHours(hours: Int) {
+        val updated = session.updatePrefs { it.copy(guideHours = hours) }
+        _state.update { it.copy(prefs = updated) }
+    }
+
+    fun refreshGuideNow() {
+        _state.update { it.copy(refreshingGuide = true) }
+        scope.launch {
+            val failure = session.refreshGuide() as? AppResult.Err
+            _state.update { it.copy(refreshingGuide = false, guideStatus = failure?.error?.message ?: guideStatus()) }
+        }
+    }
+
+    // ---------- Backup dos favoritos em arquivo ----------
+
+    fun requestBackup(request: BackupRequest) = withPin {
+        _state.update { it.copy(backupRequest = request, backupStatus = null) }
+    }
+
+    /** A tela abriu o seletor; [opened] é falso se o aparelho não tem um (comum em Fire Stick). */
+    fun onBackupPicker(opened: Boolean) = _state.update {
+        it.copy(
+            backupRequest = null,
+            backupStatus = if (opened) null else "Este aparelho não tem seletor de arquivos. Use Sincronizar na rede local.",
+        )
+    }
+
+    /** Texto do arquivo, ou `null` se não há o que gravar. */
+    suspend fun backupContent(): String? = (session.exportFavorites() as? AppResult.Ok)?.value
+
+    fun onBackupSaved(saved: Boolean) = _state.update {
+        it.copy(backupStatus = if (saved) "Backup dos favoritos salvo." else "Não foi possível salvar o backup.")
+    }
+
+    suspend fun restoreBackup(content: String?) {
+        val message = when (val res = content?.let { session.importFavorites(it) }) {
+            null -> "Não foi possível ler o arquivo."
+            is AppResult.Err -> res.error.message
+            is AppResult.Ok -> if (res.value == 0) "Os favoritos do arquivo já estavam aqui." else "${res.value} favorito(s) restaurado(s)."
+        }
+        _state.update { it.copy(backupStatus = message, profiles = session.profiles.value) }
+    }
+
     // ---------- Controle Parental ----------
 
     /** O que fazer depois que o PIN atual for confirmado. */
@@ -262,20 +351,22 @@ class SettingsViewModel(
 
     // ---------- Sincronização em rede local (LAN) ----------
 
-    suspend fun syncLanNow() {
+    fun syncLanNow() {
         val sync = lanSync ?: run {
             _state.update { it.copy(syncStatus = "Sincronização LAN indisponível neste ambiente.") }
             return
         }
         _state.update { it.copy(syncingLan = true, syncStatus = "Procurando aparelhos na rede local...") }
-        val report = sync.syncNow()
-        _state.update {
-            it.copy(
-                syncingLan = false,
-                syncStatus = report.message,
-                profiles = session.profiles.value,
-                activeProfile = session.activeProfile.value,
-            )
+        scope.launch {
+            val report = sync.syncNow()
+            _state.update {
+                it.copy(
+                    syncingLan = false,
+                    syncStatus = report.message,
+                    profiles = session.profiles.value,
+                    activeProfile = session.activeProfile.value,
+                )
+            }
         }
     }
 
@@ -292,16 +383,18 @@ class SettingsViewModel(
     }
 
     /** Confere os três catálogos agora, em qualquer tipo de rede. */
-    suspend fun refreshCatalogNow() {
+    fun refreshCatalogNow() {
         _state.update { it.copy(refreshingCatalog = true, feedback = null, error = null) }
-        val failure = MediaKind.entries.map { session.openCatalog(it, forceRefresh = true) }
-            .filterIsInstance<AppResult.Err>().firstOrNull()
-        _state.update {
-            it.copy(
-                refreshingCatalog = false,
-                feedback = if (failure == null) "Catálogo atualizado." else null,
-                error = failure?.error?.message,
-            )
+        scope.launch {
+            val failure = MediaKind.entries.map { session.openCatalog(it, forceRefresh = true) }
+                .filterIsInstance<AppResult.Err>().firstOrNull()
+            _state.update {
+                it.copy(
+                    refreshingCatalog = false,
+                    feedback = if (failure == null) "Catálogo atualizado." else null,
+                    error = failure?.error?.message,
+                )
+            }
         }
     }
 

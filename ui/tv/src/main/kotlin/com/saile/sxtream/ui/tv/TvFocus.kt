@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -101,10 +102,12 @@ fun TvCardSurface(
     cornerRadius: Dp = 12.dp,
     containerColor: Color = SlatePalette.Slate800,
     focusedContainerColor: Color = SlatePalette.Slate700,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(cornerRadius)),
         colors = ClickableSurfaceDefaults.colors(
@@ -171,12 +174,19 @@ internal fun TvDialog(
     maxWidth: Dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Aberto segurando OK, o diálogo recebe o resto daquela tecla: soltar não pode acionar o botão em foco.
+    var okReleased by remember { mutableStateOf(false) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         Column(
             modifier = Modifier
+                .onPreviewKeyEvent { event ->
+                    if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) okReleased = true
+                    !okReleased
+                }
                 .widthIn(max = maxWidth)
                 .fillMaxWidth()
                 .background(SlatePalette.Slate800, RoundedCornerShape(16.dp))

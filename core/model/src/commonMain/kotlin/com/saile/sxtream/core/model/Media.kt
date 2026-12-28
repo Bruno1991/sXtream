@@ -1,6 +1,7 @@
 package com.saile.sxtream.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 enum class MediaKind { LIVE, VOD, SERIES }
@@ -54,6 +55,8 @@ data class LiveChannel(
     val quality: Quality = Quality.NONE,
     val archiveDays: Int = 0,
     val directSource: String? = null,
+    /** Todas as transmissões do canal, da melhor para a mais leve; só existe no cartão de `groupLiveChannels`. */
+    @Transient val variants: List<LiveChannel> = emptyList(),
 ) : MediaItem {
     override val kind: MediaKind = MediaKind.LIVE
 }

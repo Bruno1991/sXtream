@@ -5,6 +5,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaKind
@@ -33,7 +34,7 @@ class HomeKeepUpdatedTest {
         }.start(wait = false)
         try {
             val db = createDatabase(DatabaseDriverFactory().createDriver())
-            val session = SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient())
+            val session = SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
             assertIs<AppResult.Ok<*>>(session.saveAccount(Account("http://127.0.0.1:$port", "teste", "teste123")))
             val old = LiveChannel("live:old", "old", "Canal antigo", "Canal antigo", listOf("x"), "", false, 0L, 1, "canal antigo")
             session.catalog.syncMediaItems(MediaKind.LIVE, listOf(old))

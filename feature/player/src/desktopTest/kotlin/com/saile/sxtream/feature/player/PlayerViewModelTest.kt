@@ -6,6 +6,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.Movie
@@ -20,6 +21,7 @@ import com.saile.sxtream.core.player.PlayerState
 import com.saile.sxtream.core.player.PlayerStatus
 import com.saile.sxtream.core.security.InMemorySecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
+import com.saile.sxtream.core.xtream.groupLiveChannels
 import com.saile.sxtream.feature.onboarding.SXtreamSession
 import com.saile.sxtream.mock.MockXtreamConfig
 import com.saile.sxtream.mock.mockXtreamModule
@@ -73,7 +75,7 @@ class PlayerViewModelTest {
         val db = createDatabase(DatabaseDriverFactory().createDriver())
         val vault = InMemorySecretVault()
         vault.put("account_json", """{"server":"http://127.0.0.1:9999","username":"teste","password":"teste123"}""")
-        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
         session.setPin("2580")
 
         val channels = listOf(
@@ -113,7 +115,7 @@ class PlayerViewModelTest {
             val db = createDatabase(DatabaseDriverFactory().createDriver())
             val vault = InMemorySecretVault()
             vault.put("account_json", """{"server":"http://127.0.0.1:${silent.localPort}","username":"u","password":"p"}""")
-            val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+            val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
             val channel = LiveChannel("live:1", "1", "Globo", "Globo", listOf("10"), "", false, 0L, 1, "globo")
             val controller = FakePlayerController()
             val vm = PlayerViewModel(session, controller)
@@ -135,7 +137,7 @@ class PlayerViewModelTest {
         }.start(wait = false)
         try {
             val db = createDatabase(DatabaseDriverFactory().createDriver())
-            val session = SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient())
+            val session = SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
             assertIs<AppResult.Ok<*>>(session.saveAccount(Account("http://127.0.0.1:$port", "teste", "teste123")))
             val series = Series("series:301", "301", "Horizonte", "Horizonte", listOf("20"), "", false, 0L, 1, "horizonte")
             val controller = FakePlayerController()
@@ -163,7 +165,7 @@ class PlayerViewModelTest {
         val db = createDatabase(DatabaseDriverFactory().createDriver())
         val vault = InMemorySecretVault()
         vault.put("account_json", """{"server":"http://127.0.0.1:9999","username":"u","password":"p"}""")
-        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
         session.setPin("2580")
         val movie = Movie("vod:9", "9", "Filme XXX", "Filme", listOf("9"), "", true, 0L, 1, "filme")
         val controller = FakePlayerController()
@@ -188,7 +190,7 @@ class PlayerViewModelTest {
         val db = createDatabase(DatabaseDriverFactory().createDriver())
         val vault = InMemorySecretVault()
         vault.put("account_json", """{"server":"http://127.0.0.1:9999","username":"u","password":"p"}""")
-        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock())
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
         val channel = LiveChannel("live:1", "1", "Globo", "Globo", listOf("10"), "", false, 0L, 1, "globo")
         val controller = FakePlayerController()
         val vm = PlayerViewModel(session, controller)
@@ -198,5 +200,31 @@ class PlayerViewModelTest {
         assertEquals(PlayerStatus.IDLE, controller.state.value.status)
         vm.zap(+1)
         assertEquals(1, controller.playedRequests.size, "atalho de canal com o player fechado não pode tocar")
+    }
+
+    @Test
+    fun `trocar a qualidade mantém o canal e o próximo volta ao limite`() = runBlocking {
+        val db = createDatabase(DatabaseDriverFactory().createDriver())
+        val vault = InMemorySecretVault()
+        vault.put("account_json", """{"server":"http://127.0.0.1:9","username":"u","password":"p"}""")
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), FakeClock(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
+        fun channel(id: Int, name: String) = LiveChannel("live:$id", "$id", name, name, listOf("10"), "", false, 0L, id, name.lowercase())
+        val cards = groupLiveChannels(listOf(channel(1, "ESPN FHD"), channel(2, "ESPN SD"), channel(3, "Globo FHD"), channel(4, "Globo SD")))
+        val controller = FakePlayerController()
+        val vm = PlayerViewModel(session, controller)
+
+        vm.playLive(cards.first(), cards)
+        assertEquals(listOf("1", "2"), vm.ui.value.qualities.map { it.id })
+        vm.openQualityDialog()
+        vm.playQuality("2")
+        assertEquals("ESPN" to "2", vm.ui.value.liveChannel?.let { it.title to it.id })
+        assertEquals(false, vm.ui.value.dialogOpen)
+        vm.playQuality("2")
+        assertEquals(2, controller.playedRequests.size, "escolher a que já toca não recomeça o vídeo")
+
+        vm.zap(+1)
+        assertEquals("3", vm.ui.value.liveChannel?.id)
+        vm.playQuality("1")
+        assertEquals("3", vm.ui.value.liveChannel?.id, "transmissão de outro canal")
     }
 }

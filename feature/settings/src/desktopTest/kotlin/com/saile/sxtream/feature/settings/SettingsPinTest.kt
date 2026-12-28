@@ -4,6 +4,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.security.InMemorySecretVault
 import com.saile.sxtream.core.xtream.XtreamClient
 import com.saile.sxtream.feature.onboarding.SXtreamSession
@@ -15,7 +16,7 @@ import kotlin.test.assertTrue
 
 class SettingsPinTest {
     private val session = createDatabase(DatabaseDriverFactory().createDriver()).let { db ->
-        SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient())
+        SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
     }
 
     @Test

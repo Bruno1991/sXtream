@@ -17,4 +17,7 @@ kotlin {
         api(compose.ui)
         api(compose.components.resources)
     }
+    sourceSets.androidMain.dependencies {
+        implementation(libs.androidx.activity.compose)
+    }
 }

@@ -35,16 +35,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.AccountInfo
 import com.saile.sxtream.core.model.AccountStatus
+import com.saile.sxtream.core.model.DisplayPrefs
 import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.LiveMaxQuality
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.core.model.ViewMode
+import com.saile.sxtream.feature.settings.BACKUP_FILE_NAME
+import com.saile.sxtream.feature.settings.BackupRequest
 import com.saile.sxtream.feature.settings.PinDialogMode
 import com.saile.sxtream.feature.settings.SettingsViewModel
 import com.saile.sxtream.feature.settings.UpdateViewModel
 import com.saile.sxtream.feature.settings.toCard
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
+import com.saile.sxtream.ui.design.rememberTextFilePicker
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,6 +71,14 @@ fun AdaptiveSettingsScreen(
     LaunchedEffect(Unit) {
         vm.refresh()
         vm.refreshAccountInfo()
+    }
+    val picker = rememberTextFilePicker(vm::backupContent, vm::onBackupSaved) { scope.launch { vm.restoreBackup(it) } }
+    LaunchedEffect(state.backupRequest) {
+        when (state.backupRequest) {
+            BackupRequest.SAVE -> vm.onBackupPicker(picker.save(BACKUP_FILE_NAME))
+            BackupRequest.OPEN -> vm.onBackupPicker(picker.open())
+            null -> Unit
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -112,16 +125,51 @@ fun AdaptiveSettingsScreen(
                         fontSize = 13.sp,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedButton(onClick = { scope.launch { vm.refreshCatalogNow() } }, enabled = !state.refreshingCatalog) {
+                        OutlinedButton(onClick = vm::refreshCatalogNow, enabled = !state.refreshingCatalog) {
                             Text(if (state.refreshingCatalog) "Atualizando…" else "Atualizar catálogo agora")
                         }
-                        OutlinedButton(onClick = { scope.launch { vm.syncLanNow() } }, enabled = !state.syncingLan) {
+                        OutlinedButton(onClick = vm::syncLanNow, enabled = !state.syncingLan) {
                             Text(if (state.syncingLan) "Sincronizando…" else "Sincronizar na rede local")
                         }
                     }
                     listOfNotNull(state.syncStatus, state.feedback).forEach {
                         Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     }
+                }
+            }
+
+            item(key = "set_guide") {
+                AdaptiveSettingsCard(title = "Guia de programação") {
+                    Text(state.guideStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val enabled = state.prefs.guideEnabled
+                        AdaptiveChipButton("Guia completo: ${if (enabled) "SIM" else "NÃO"}", enabled, { vm.setGuideEnabled(!enabled) })
+                        if (enabled) {
+                            DisplayPrefs.GUIDE_HOURS_OPTIONS.forEach { hours ->
+                                AdaptiveChipButton("A cada $hours h", state.prefs.guideHours == hours, { vm.setGuideHours(hours) })
+                            }
+                        }
+                    }
+                    if (state.prefs.guideEnabled) {
+                        OutlinedButton(onClick = vm::refreshGuideNow, enabled = !state.refreshingGuide) {
+                            Text(if (state.refreshingGuide) "Baixando o guia…" else "Atualizar guia agora (cerca de 16 MB)")
+                        }
+                    }
+                }
+            }
+
+            item(key = "set_backup") {
+                AdaptiveSettingsCard(title = "Backup dos favoritos") {
+                    Text(
+                        "Guarda os favoritos de todos os perfis em um arquivo, sem usuário nem senha. O add-on do Kodi abre o mesmo arquivo.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(onClick = { vm.requestBackup(BackupRequest.SAVE) }) { Text("Salvar em arquivo") }
+                        OutlinedButton(onClick = { vm.requestBackup(BackupRequest.OPEN) }) { Text("Restaurar de arquivo") }
+                    }
+                    state.backupStatus?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                 }
             }
 
@@ -202,6 +250,31 @@ fun AdaptiveSettingsScreen(
                             AdaptiveChipButton("Painel", state.prefs.sortOrder == SortOrder.PANEL, { vm.setSortOrder(SortOrder.PANEL) })
                             AdaptiveChipButton("A–Z", state.prefs.sortOrder == SortOrder.NAME, { vm.setSortOrder(SortOrder.NAME) })
                             AdaptiveChipButton("Recentes", state.prefs.sortOrder == SortOrder.RECENT, { vm.setSortOrder(SortOrder.RECENT) })
+                        }
+                    }
+                }
+
+                item(key = "adv_quality") {
+                    AdaptiveSettingsCard(title = "Qualidade dos canais") {
+                        Text(
+                            "Cada canal abre na melhor qualidade dentro destes limites. Automática vai até Full HD.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiveMaxQuality.entries.forEach { quality ->
+                                AdaptiveChipButton(quality.label, state.prefs.liveMaxQuality == quality, { vm.setLiveMaxQuality(quality) })
+                            }
+                        }
+                        Text("Velocidade da internet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DisplayPrefs.BANDWIDTH_OPTIONS.forEach { mbps ->
+                                AdaptiveChipButton(
+                                    if (mbps == 0) "Sem limite" else "$mbps Mb/s",
+                                    state.prefs.liveBandwidthMbps == mbps,
+                                    { vm.setLiveBandwidth(mbps) },
+                                )
+                            }
                         }
                     }
                 }

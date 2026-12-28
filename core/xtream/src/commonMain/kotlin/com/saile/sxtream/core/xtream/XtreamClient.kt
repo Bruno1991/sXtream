@@ -96,8 +96,8 @@ class XtreamClient(
     fun episodeUrl(account: Account, episodeId: String, extension: String, baseOverride: String? = null): String =
         streamUrl(account, "series", "${urlEncode(episodeId)}.${extension.ifBlank { "mp4" }}", baseOverride)
 
-    fun xmltvUrl(account: Account): String =
-        "${account.server}/xmltv.php?username=${urlEncode(account.username)}&password=${urlEncode(account.password)}"
+    fun xmltvUrl(account: Account, server: String = account.server): String =
+        "$server/xmltv.php?username=${urlEncode(account.username)}&password=${urlEncode(account.password)}"
 
     private fun streamUrl(account: Account, root: String, file: String, baseOverride: String?): String {
         val base = baseOverride?.takeIf { it.isNotBlank() } ?: account.server

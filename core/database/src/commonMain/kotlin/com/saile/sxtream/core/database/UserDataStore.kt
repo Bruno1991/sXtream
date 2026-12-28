@@ -190,6 +190,20 @@ class UserDataStore(db: SXtreamDatabase) {
             )
         }
 
+    /** Troca o guia completo inteiro: quem estiver lendo vê o antigo ou o novo, nunca a metade. */
+    fun replaceGuide(entries: List<EpgEntry>) = q.transaction {
+        q.deleteGuide()
+        for (e in entries) q.upsertEpg(e.channelId, e.startMillis, e.endMillis, e.title, e.description)
+    }
+
+    fun clearGuide() = q.deleteGuide()
+
+    /** Programas do guia completo no período, por chave do canal e sem a sinopse (listas não a mostram). */
+    fun getGuideBetween(fromMillis: Long, untilMillis: Long): Map<String, List<EpgEntry>> =
+        q.selectGuideBetween(fromMillis, untilMillis) { key, start, end, title ->
+            EpgEntry(channelId = key, title = title, startMillis = start, endMillis = end)
+        }.executeAsList().groupBy { it.channelId }
+
     // ---------- Cache Meta ----------
 
     fun setCacheUpdatedAt(key: String, millis: Long) = q.upsertCacheMeta(key, millis)

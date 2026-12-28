@@ -4,6 +4,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.Category
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
@@ -21,7 +22,7 @@ class CategoryPaginationTest {
         val db = createDatabase(DatabaseDriverFactory().createDriver())
         val catalog = CatalogStore(db)
         val userData = UserDataStore(db)
-        val session = SXtreamSession(InMemorySecretVault(), catalog, userData, XtreamClient())
+        val session = SXtreamSession(InMemorySecretVault(), catalog, userData, XtreamClient(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
 
         catalog.replaceCategories(
             MediaKind.VOD,

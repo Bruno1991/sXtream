@@ -1,9 +1,11 @@
 package com.saile.sxtream.feature.onboarding
 
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -18,6 +20,14 @@ internal class FakePanel {
     var liveStreams = "[]"
     var vodCategories = "[]"
     var vodStreams = "[]"
+
+    /** `null` responde 404, como o painel sem guia. */
+    @Volatile var xmltv: String? = null
+
+    /** Resposta da Claro TV+ falsa, servida em [claroUrl]. */
+    @Volatile var claro: String? = null
+    val claroUrl get() = "http://127.0.0.1:$port/claro"
+    val guideRequests = AtomicInteger()
 
     /** Segura as respostas de listas até o teste liberar (painel lento). */
     @Volatile var gate: CompletableDeferred<Unit>? = null
@@ -44,6 +54,13 @@ internal class FakePanel {
                     else -> "[]"
                 }
                 call.respondText(body, ContentType.Application.Json)
+            }
+            get("/claro") {
+                guideRequests.incrementAndGet()
+                claro?.let { call.respondText(it, ContentType.Application.Json) } ?: call.respond(HttpStatusCode.ServiceUnavailable)
+            }
+            get("/xmltv.php") {
+                xmltv?.let { call.respondText(it, ContentType.Application.Xml) } ?: call.respond(HttpStatusCode.NotFound)
             }
         }
     }.start(wait = false)

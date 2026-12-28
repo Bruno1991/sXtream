@@ -5,6 +5,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.LiveChannel
@@ -39,6 +40,7 @@ class SXtreamSessionIntegrationTest {
             catalog = CatalogStore(db),
             userData = UserDataStore(db),
             client = client,
+            guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"),
         )
 
         try {

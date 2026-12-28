@@ -329,8 +329,9 @@ internal fun TvMediaCard(
     item: MediaItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier.width(152.dp),
+    onLongClick: (() -> Unit)? = null,
 ) {
-    TvCardSurface(onClick = onClick, modifier = modifier) {
+    TvCardSurface(onClick = onClick, modifier = modifier, onLongClick = onLongClick) {
         Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             MediaPosterImage(
                 url = item.iconUrl,

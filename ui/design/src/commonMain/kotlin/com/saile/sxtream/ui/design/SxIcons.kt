@@ -23,6 +23,7 @@ object SxIcons {
     val Plus: ImageVector by lazy { outline("Plus", "M12 5 V19 M5 12 H19") }
     val Close: ImageVector by lazy { outline("Close", "M6 6 L18 18 M18 6 L6 18") }
     val Grid: ImageVector by lazy { outline("Grid", "M4 4 H10 V10 H4 Z M14 4 H20 V10 H14 Z M4 14 H10 V20 H4 Z M14 14 H20 V20 H14 Z") }
+    val More: ImageVector by lazy { outline("More", "M12 5 V5.01 M12 12 V12.01 M12 19 V19.01") }
     val Rows: ImageVector by lazy { outline("Rows", "M4 6 H20 M4 12 H20 M4 18 H20") }
     val Lock: ImageVector by lazy { outline("Lock", "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11") }
     val StarFilled: ImageVector by lazy { solid("StarFilled", "M12 3.5 L14.6 9 L20.5 9.7 L16.1 13.8 L17.3 19.8 L12 16.8 L6.7 19.8 L7.9 13.8 L3.5 9.7 L9.4 9 Z") }

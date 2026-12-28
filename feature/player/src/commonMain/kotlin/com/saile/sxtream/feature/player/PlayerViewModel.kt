@@ -15,6 +15,7 @@ import com.saile.sxtream.core.player.PlayRequest
 import com.saile.sxtream.core.player.PlayerController
 import com.saile.sxtream.core.player.PlayerState
 import com.saile.sxtream.core.player.PlayerStatus
+import com.saile.sxtream.core.xtream.withVariant
 import com.saile.sxtream.feature.onboarding.SXtreamSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,10 +44,15 @@ data class PlayerUiState(
     val epgNowNext: EpgNowNext = EpgNowNext(),
     val overlayVisible: Boolean = true,
     val trackDialogOpen: Boolean = false,
+    val qualityDialogOpen: Boolean = false,
     val numericBuffer: String = "",
     val liveFormat: LiveFormat = LiveFormat.TS,
 ) {
     val isLive: Boolean get() = request?.live == true
+    val dialogOpen: Boolean get() = trackDialogOpen || qualityDialogOpen
+
+    /** As transmissões do canal atual, quando há mais de uma para escolher. */
+    val qualities: List<LiveChannel> get() = liveChannel?.variants.orEmpty().takeIf { it.size > 1 }.orEmpty()
 }
 
 class PlayerViewModel(
@@ -88,7 +94,7 @@ class PlayerViewModel(
     suspend fun playLive(channel: LiveChannel, channelList: List<LiveChannel>) {
         if (heldByPin(channel) { playLive(channel, channelList) }) return
         val req = session.buildLivePlayRequest(channel) ?: return
-        val idx = channelList.indexOfFirst { it.id == channel.id }
+        val idx = channelList.indexOfFirst { it.withVariant(channel.id) != null }
         _ui.value = PlayerUiState(
             request = req,
             liveChannel = channel,
@@ -105,7 +111,7 @@ class PlayerViewModel(
     /** Programação e lista para o zapping chegam depois, cada uma no seu tempo: o vídeo não espera por elas. */
     private suspend fun loadLiveExtras(channel: LiveChannel, channelList: List<LiveChannel>) = coroutineScope {
         if (channelList.size <= 1) launch { loadSiblings(channel) }
-        val (entries, nowNext) = session.loadShortEpg(channel)
+        val (entries, nowNext) = session.channelEpg(channel)
         _ui.update {
             if (it.liveChannel?.id == channel.id) it.copy(request = it.request?.copy(epg = entries), epgNowNext = nowNext) else it
         }
@@ -114,10 +120,28 @@ class PlayerViewModel(
     private suspend fun loadSiblings(channel: LiveChannel) {
         val categoryId = channel.categoryIds.firstOrNull() ?: return
         val siblings = session.categoryItems(MediaKind.LIVE, categoryId).filterIsInstance<LiveChannel>()
-        val index = siblings.indexOfFirst { it.id == channel.id }
+        val index = siblings.indexOfFirst { it.withVariant(channel.id) != null }
         if (index < 0) return
-        _ui.update { if (it.liveChannel?.id == channel.id) it.copy(channelList = siblings, currentChannelIndex = index) else it }
+        // Aberto por um favorito ou pela busca, o canal chega sem as outras qualidades.
+        val complete = siblings[index].withVariant(channel.id)
+        _ui.update {
+            if (it.liveChannel?.id == channel.id) {
+                it.copy(liveChannel = complete, channelList = siblings, currentChannelIndex = index)
+            } else {
+                it
+            }
+        }
     }
+
+    /** Troca a transmissão do canal atual; o canal seguinte volta a seguir o limite de qualidade. */
+    suspend fun playQuality(channelId: String) {
+        val current = _ui.value
+        val chosen = current.liveChannel?.withVariant(channelId) ?: return
+        if (chosen.id == current.liveChannel.id) closeQualityDialog() else playLive(chosen, current.channelList)
+    }
+
+    fun openQualityDialog() = _ui.update { it.copy(qualityDialogOpen = true, overlayVisible = true) }
+    fun closeQualityDialog() = _ui.update { it.copy(qualityDialogOpen = false) }
 
     fun playMovie(movie: Movie, resumeMs: Long = 0L) {
         if (heldByPin(movie) { playMovie(movie, resumeMs) }) return
@@ -184,7 +208,11 @@ class PlayerViewModel(
         val num = _ui.value.numericBuffer.toIntOrNull()
         _ui.update { it.copy(numericBuffer = "") }
         if (num == null) return false
-        val target = _ui.value.channelList.firstOrNull { it.num == num } ?: return false
+        val list = _ui.value.channelList
+        // O número pode ser o de uma transmissão que ficou dentro do cartão do canal.
+        val target = list.firstOrNull { it.num == num }
+            ?: list.firstNotNullOfOrNull { card -> card.variants.firstOrNull { it.num == num }?.let { card.withVariant(it.id) } }
+            ?: return false
         if (session.parentalPolicy.isItemLocked(target, session.parental.value)) return false
         playLive(target, _ui.value.channelList)
         return true

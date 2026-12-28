@@ -6,6 +6,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,9 @@ import com.saile.sxtream.ui.design.SlatePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Menor que o padrão: ao vivo, são oito botões em uma linha de 960 dp. */
+private val BAR_PADDING = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+
 /** Segurar CH+/CH− dispara KeyDown repetido; cada um abriria um stream. Só o primeiro toque troca. */
 internal fun shouldHandleZap(repeatCount: Int): Boolean = repeatCount == 0
 
@@ -66,13 +70,13 @@ fun TvPlayerScreen(
 
     // Sem foco no Box raiz, CH+/CH−, números e Menu não chegam ao onPreviewKeyEvent.
     // Pede o foco ao abrir e sempre que overlay e diálogo fecham (os botões deles somem).
-    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, ui.locked == null) {
-        if (!ui.trackDialogOpen && !ui.overlayVisible) runCatching { rootFocus.requestFocus() }
+    LaunchedEffect(ui.overlayVisible, ui.dialogOpen, ui.locked == null) {
+        if (!ui.dialogOpen && !ui.overlayVisible) runCatching { rootFocus.requestFocus() }
     }
 
     // Auto-ocultar overlay após 5s durante reprodução
-    LaunchedEffect(ui.overlayVisible, ui.trackDialogOpen, pState.status) {
-        if (ui.overlayVisible && !ui.trackDialogOpen && pState.status == PlayerStatus.READY) {
+    LaunchedEffect(ui.overlayVisible, ui.dialogOpen, pState.status) {
+        if (ui.overlayVisible && !ui.dialogOpen && pState.status == PlayerStatus.READY) {
             delay(5_000L)
             vm.hideOverlay()
         }
@@ -102,6 +106,7 @@ fun TvPlayerScreen(
     BackHandler {
         when {
             ui.trackDialogOpen -> vm.closeTrackDialog()
+            ui.qualityDialogOpen -> vm.closeQualityDialog()
             ui.overlayVisible && ui.locked == null -> vm.hideOverlay()
             else -> {
                 vm.stop()
@@ -320,35 +325,49 @@ fun TvPlayerScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TvButton(
+                        padding = BAR_PADDING,
                         label = if (pState.status == PlayerStatus.PAUSED) "Continuar" else "Pausar",
                         modifier = Modifier.initialFocus(),
                         primary = true,
                         onClick = vm::togglePlayPause,
                     )
                     if (ui.isLive) {
-                        TvButton(label = "CH -", onClick = { scope.launch { vm.zap(-1) } })
-                        TvButton(label = "CH +", onClick = { scope.launch { vm.zap(+1) } })
+                        TvButton(padding = BAR_PADDING, label = "CH -", onClick = { scope.launch { vm.zap(-1) } })
+                        TvButton(padding = BAR_PADDING, label = "CH +", onClick = { scope.launch { vm.zap(+1) } })
+                        if (ui.qualities.isNotEmpty()) TvButton(padding = BAR_PADDING, label = "Qualidade", onClick = vm::openQualityDialog)
                         TvButton(
+                            padding = BAR_PADDING,
                             label = "Formato: ${if (ui.liveFormat == LiveFormat.TS) "TS" else "HLS"}",
                             onClick = { scope.launch { vm.toggleLiveFormat() } },
                         )
                     } else {
-                        TvButton(label = "-15s", onClick = { vm.seekRelative(-15_000L) })
-                        TvButton(label = "+15s", onClick = { vm.seekRelative(+15_000L) })
+                        TvButton(padding = BAR_PADDING, label = "-15s", onClick = { vm.seekRelative(-15_000L) })
+                        TvButton(padding = BAR_PADDING, label = "+15s", onClick = { vm.seekRelative(+15_000L) })
                     }
-                    TvButton(label = "Áudio / Legendas", onClick = vm::openTrackDialog)
-                    TvButton(label = "Tela: ${aspectLabel(pState.aspectMode)}", onClick = vm::cycleAspectMode)
+                    TvButton(padding = BAR_PADDING, label = "Áudio / Legendas", onClick = vm::openTrackDialog)
+                    TvButton(padding = BAR_PADDING, label = "Tela: ${aspectLabel(pState.aspectMode)}", onClick = vm::cycleAspectMode)
                     ui.nextEpisode?.let { next ->
                         TvButton(
+                            padding = BAR_PADDING,
                             label = "Próximo: T${next.season}E${next.number}",
                             onClick = { scope.launch { vm.playNextEpisode() } },
                         )
                     }
-                    TvButton(label = "Sair", onClick = { vm.stop(); onClose() })
+                    TvButton(padding = BAR_PADDING, label = "Sair", onClick = { vm.stop(); onClose() })
                 }
             }
+        }
+
+        if (ui.qualityDialogOpen) {
+            TvQualityDialog(
+                title = ui.liveChannel?.title.orEmpty(),
+                qualities = ui.qualities,
+                currentId = ui.liveChannel?.id,
+                onSelect = { scope.launch { vm.playQuality(it) } },
+                onDismiss = vm::closeQualityDialog,
+            )
         }
 
         // Diálogo de faixas de áudio e legendas

@@ -214,6 +214,16 @@ SELECT * FROM epg_entity WHERE channel_id = ? AND end_millis >= ? ORDER BY start
 deleteEpgEndedBefore:
 DELETE FROM epg_entity WHERE end_millis < ?;
 
+-- O guia completo usa a mesma tabela, com channel_id "guia:..." (GuideKeys, em core/epg).
+-- A faixa 'guia:'..'guia;' usa a chave primária; ';' vem logo depois de ':'.
+selectGuideBetween:
+SELECT channel_id, start_millis, end_millis, title FROM epg_entity
+WHERE channel_id >= 'guia:' AND channel_id < 'guia;' AND end_millis > :fromMillis AND start_millis < :untilMillis
+ORDER BY channel_id ASC, start_millis ASC;
+
+deleteGuide:
+DELETE FROM epg_entity WHERE channel_id >= 'guia:' AND channel_id < 'guia;';
+
 deleteAllEpg:
 DELETE FROM epg_entity;
 

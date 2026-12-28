@@ -2,6 +2,7 @@ package com.saile.sxtream.ui.adaptive
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saile.sxtream.core.model.Category
+import com.saile.sxtream.core.model.EpgNowNext
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.SortOrder
@@ -78,6 +80,18 @@ fun AdaptiveLiveScreen(
     LaunchedEffect(Unit) {
         vm.load()
         vm.keepUpdated()
+    }
+    LaunchedEffect(Unit) { vm.keepGuideUpdated() }
+
+    state.details?.let { details ->
+        AdaptiveChannelDialog(
+            details = details,
+            onPlay = { channel ->
+                vm.closeDetails()
+                onPlayChannel(channel, state.visibleItems)
+            },
+            onDismiss = vm::closeDetails,
+        )
     }
 
     CategoryLayout(windowSize, state.categories, state.selectedCategoryId, vm::selectCategory) {
@@ -108,7 +122,7 @@ fun AdaptiveLiveScreen(
                     },
                 )
                 else -> key(state.selectedCategoryId) {
-                    LiveItems(state, vm::toggleFavorite) { onPlayChannel(it, state.visibleItems) }
+                    LiveItems(state, vm::toggleFavorite, vm::openDetails) { onPlayChannel(it, state.visibleItems) }
                 }
             }
         }
@@ -119,6 +133,7 @@ fun AdaptiveLiveScreen(
 private fun LiveItems(
     state: LiveUiState,
     onToggleFavorite: (LiveChannel) -> Unit,
+    onDetails: (LiveChannel) -> Unit,
     onPlay: (LiveChannel) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -145,7 +160,9 @@ private fun LiveItems(
                     channel = channel,
                     favorite = channel.key in state.favoriteKeys,
                     locked = channel.key in state.lockedKeys,
+                    nowNext = state.guide[channel.key],
                     onToggleFavorite = { onToggleFavorite(channel) },
+                    onDetails = { onDetails(channel) },
                     onClick = { onPlay(channel) },
                 )
             }
@@ -165,6 +182,7 @@ private fun LiveItems(
                     iconUrl = channel.iconUrl,
                     kind = channel.kind,
                     locked = channel.key in state.lockedKeys,
+                    onLongClick = { onDetails(channel) },
                     onClick = { onPlay(channel) },
                 )
             }
@@ -177,12 +195,14 @@ private fun LiveRow(
     channel: LiveChannel,
     favorite: Boolean,
     locked: Boolean,
+    nowNext: EpgNowNext?,
     onToggleFavorite: () -> Unit,
+    onDetails: () -> Unit,
     onClick: () -> Unit,
 ) {
     val detail = when {
         locked -> "Pede o PIN parental"
-        else -> listOfNotNull(
+        else -> nowNext?.current?.title ?: listOfNotNull(
             if (channel.num > 0) "Canal ${channel.num}" else null,
             channel.quality.label.ifEmpty { null },
         ).joinToString(" · ")
@@ -192,13 +212,19 @@ private fun LiveRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClickLabel = "Programação e qualidade", onLongClick = onDetails, onClick = onClick)
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AdaptivePoster(channel.iconUrl, channel.title, Modifier.size(48.dp), contentScale = ContentScale.Fit)
-        TitleAndDetail(channel.title, detail, Modifier.weight(1f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            TitleAndDetail(channel.title, detail, Modifier.fillMaxWidth())
+            if (!locked && nowNext?.current != null) AdaptiveProgressBar(nowNext.progress)
+        }
+        IconButton(onClick = onDetails) {
+            Icon(SxIcons.More, "Programação e qualidade de ${channel.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (locked) {
             Icon(SxIcons.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
         } else {
@@ -337,7 +363,13 @@ private fun TitleAndDetail(title: String, detail: String, modifier: Modifier) {
             overflow = TextOverflow.Ellipsis,
         )
         if (detail.isNotEmpty()) {
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+            Text(
+                detail,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

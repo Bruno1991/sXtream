@@ -76,6 +76,19 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **Favoritos e progresso por conta, perfis em comum:** `UserDataStore.accountScope` separa as contas em `profile_id`
   (`main` na primeira, `c2:main` na segunda), sem migração. Quem decide o escopo é `AccountScopes`, com a mesma regra
   do add-on; consulta nova nessas tabelas passa por `scoped()`.
+- **Um cartão por canal ao vivo:** `groupLiveChannels` (`core/xtream/LiveVariants.kt`) junta as qualidades do canal e
+  escolhe a que toca pelo limite de qualidade e de internet. Mesma regra do add-on (`domain/live_channels.py`): mude nos
+  dois. Favorito vale para o canal inteiro; o que está gravado é a transmissão escolhida.
+- **Guia completo:** `LiveGuide` baixa a grade da Claro TV+ (16 MB) e, se falhar, o XMLTV do painel; o guia curto cobre o
+  resto. Sozinho, só em rede sem cobrança. Fica em `epg_entity` com o prefixo `guia:`, sem migração. Nomes em
+  `ChannelNames.kt` e `ChannelAliases.kt` espelham o `normalizer.py` do add-on. **Teste nunca chama a Claro de verdade:**
+  passe `GuideSource(claroUrl = "http://127.0.0.1:9")` à sessão.
+- **Backup dos favoritos:** `FavoritesBackup` usa o formato do `app/backup.py` do add-on; um abre o arquivo do outro.
+- **Android 6 e 7 (sem desugaring):** `java.time`, `java.util.Base64` e `PBKDF2WithHmacSHA256` não existem lá. Use
+  `kotlin.io.encoding.Base64` e `Pbkdf2`.
+- **Segurar OK na TV:** o diálogo aberto com a tecla apertada recebe o resto dela. O `TvDialog` ignora o OK até um toque
+  novo. `input keyevent --longpress` não mostra o problema; teste com `sendevent`.
+- **Trabalho demorado iniciado por botão** roda no escopo do ViewModel, não no da tela: trocar de aba cancelaria.
 - **Edição sem `.sqm`:** o banco ainda não tem migrações. Mudar tabela exige a primeira migração, senão quem já tem o
   app perde perfis e favoritos.
 
@@ -88,7 +101,7 @@ diverge está em `docs/REVISAO-2026-12-19.md`; o plano de padronização em `doc
 - Existe: core (cliente Xtream, parse, banco, PIN, parental, cofres), ViewModels, telas TV e adaptativas, player
   Media3 (Android) e VLCJ (Desktop; exige VLC 64-bit instalado), sync em LAN simplificado.
 - Divergências principais: sync sem pareamento ECDH/SAS, HLC nem tombstone (chave derivada da conta Xtream);
-  navegação manual em vez de Navigation Compose; sem PiP, MediaSession, XMLTV, paginação nem MSI
+  navegação manual em vez de Navigation Compose; sem PiP, MediaSession nem MSI
   publicado.
 - O player híbrido JavaFX que o Gemini deixou sem commit foi arquivado na branch local
   `arquivo/gemini-player-javafx` e não está na `main`.

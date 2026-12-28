@@ -31,16 +31,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saile.sxtream.core.model.DisplayPrefs
 import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.LiveMaxQuality
 import com.saile.sxtream.core.model.SortOrder
 import com.saile.sxtream.core.model.UserAgentPreset
 import com.saile.sxtream.core.model.ViewMode
+import com.saile.sxtream.feature.settings.BACKUP_FILE_NAME
+import com.saile.sxtream.feature.settings.BackupRequest
 import com.saile.sxtream.feature.settings.PinDialogMode
 import com.saile.sxtream.feature.settings.SettingsViewModel
 import com.saile.sxtream.feature.settings.UpdateViewModel
 import com.saile.sxtream.feature.settings.toCard
 import com.saile.sxtream.ui.design.AvatarImage
 import com.saile.sxtream.ui.design.SlatePalette
+import com.saile.sxtream.ui.design.rememberTextFilePicker
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +59,14 @@ fun TvSettingsScreen(
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { vm.refresh() }
+    val picker = rememberTextFilePicker(vm::backupContent, vm::onBackupSaved) { scope.launch { vm.restoreBackup(it) } }
+    LaunchedEffect(state.backupRequest) {
+        when (state.backupRequest) {
+            BackupRequest.SAVE -> vm.onBackupPicker(picker.save(BACKUP_FILE_NAME))
+            BackupRequest.OPEN -> vm.onBackupPicker(picker.open())
+            null -> Unit
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides CenterLockedBringIntoViewSpec) {
@@ -97,7 +110,7 @@ fun TvSettingsScreen(
                                 TvButton(
                                     label = if (state.syncingLan) "Sincronizando..." else "Sincronizar na LAN",
                                     enabled = !state.syncingLan,
-                                    onClick = { scope.launch { vm.syncLanNow() } },
+                                    onClick = vm::syncLanNow,
                                 )
                                 TvButton(label = "Trocar ou gerenciar perfis", primary = true, onClick = onOpenProfiles)
                             }
@@ -110,6 +123,44 @@ fun TvSettingsScreen(
 
                 if (updates != null) {
                     item(key = "sec_update") { TvUpdateCard(updates, versionName) }
+                }
+
+                item(key = "sec_guide") {
+                    SettingsCard(title = "Guia de programação") {
+                        Text(state.guideStatus, color = SlatePalette.Slate100, fontSize = 13.sp)
+                        val enabled = state.prefs.guideEnabled
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvButton(
+                                label = "Guia completo: ${if (enabled) "SIM" else "NÃO"}",
+                                selected = enabled,
+                                onClick = { vm.setGuideEnabled(!enabled) },
+                            )
+                            if (enabled) {
+                                TvButton(
+                                    label = if (state.refreshingGuide) "Baixando o guia..." else "Atualizar guia agora",
+                                    enabled = !state.refreshingGuide,
+                                    onClick = vm::refreshGuideNow,
+                                )
+                            }
+                        }
+                        if (enabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DisplayPrefs.GUIDE_HOURS_OPTIONS.forEach { hours ->
+                                    TvButton("A cada $hours h", selected = state.prefs.guideHours == hours, onClick = { vm.setGuideHours(hours) })
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "sec_backup") {
+                    SettingsCard(title = "Backup dos favoritos") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvButton(label = "Salvar em arquivo", onClick = { vm.requestBackup(BackupRequest.SAVE) })
+                            TvButton(label = "Restaurar de arquivo", onClick = { vm.requestBackup(BackupRequest.OPEN) })
+                        }
+                        state.backupStatus?.let { Text(it, color = SlatePalette.Slate100, fontSize = 13.sp) }
+                    }
                 }
 
                 // 2. Dados Xtream (Testar e salvar ao lado de Sair)
@@ -228,6 +279,31 @@ fun TvSettingsScreen(
                                 TvButton("Painel", selected = state.prefs.sortOrder == SortOrder.PANEL, onClick = { vm.setSortOrder(SortOrder.PANEL) })
                                 TvButton("A–Z", selected = state.prefs.sortOrder == SortOrder.NAME, onClick = { vm.setSortOrder(SortOrder.NAME) })
                                 TvButton("Recentes", selected = state.prefs.sortOrder == SortOrder.RECENT, onClick = { vm.setSortOrder(SortOrder.RECENT) })
+                            }
+                        }
+                    }
+
+                    item(key = "adv_quality") {
+                        SettingsCard(title = "Qualidade dos canais") {
+                            Text(
+                                "Cada canal abre na melhor qualidade dentro destes limites. Automática vai até Full HD.",
+                                color = SlatePalette.Slate100,
+                                fontSize = 13.sp,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LiveMaxQuality.entries.forEach { quality ->
+                                    TvButton(quality.label, selected = state.prefs.liveMaxQuality == quality, onClick = { vm.setLiveMaxQuality(quality) })
+                                }
+                            }
+                            Text("Velocidade da internet", color = SlatePalette.Slate100, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DisplayPrefs.BANDWIDTH_OPTIONS.forEach { mbps ->
+                                    TvButton(
+                                        label = if (mbps == 0) "Sem limite" else "$mbps Mb/s",
+                                        selected = state.prefs.liveBandwidthMbps == mbps,
+                                        onClick = { vm.setLiveBandwidth(mbps) },
+                                    )
+                                }
                             }
                         }
                     }

@@ -9,7 +9,10 @@ import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import java.text.SimpleDateFormat
 import java.util.Base64
+import java.util.Date
+import java.util.Locale
 
 data class MockXtreamConfig(
     val host: String = "127.0.0.1",
@@ -62,7 +65,7 @@ fun Application.mockXtreamModule(config: MockXtreamConfig = MockXtreamConfig()) 
                 call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized)
                 return@get
             }
-            call.respondText(XMLTV_SAMPLE, ContentType.Application.Xml)
+            call.respondText(xmltv(System.currentTimeMillis()), ContentType.Application.Xml)
         }
 
         get("/live/{user}/{pass}/{file}") {
@@ -136,6 +139,7 @@ private const val LIVE_CATEGORIES_JSON = """[
   {"category_id":"1","category_name":"BR | Abertos","parent_id":0},
   {"category_id":"2","category_name":"BR | Jogos do Dia","parent_id":0},
   {"category_id":"3","category_name":"Infantil | Disney & Kids","parent_id":0},
+  {"category_id":"4","category_name":"BR | Esportes","parent_id":0},
   {"category_id":"99","category_name":"Adulto +18","parent_id":0,"is_adult":1}
 ]"""
 
@@ -145,6 +149,10 @@ private fun liveStreamsJson(categoryId: String?): String {
         "2" to """{"num":2,"name":"##### JOGOS DE HOJE #####","stream_type":"live","stream_id":102,"stream_icon":"","epg_channel_id":"","category_id":"2","tv_archive":0}""",
         "2" to """{"num":3,"name":"Flamengo x Palmeiras 21:30 [4K]","stream_type":"live","stream_id":103,"stream_icon":"","epg_channel_id":"esp.br","category_id":"2","tv_archive":0}""",
         "3" to """{"num":4,"name":"Disney Channel HD","stream_type":"live","stream_id":104,"stream_icon":"","epg_channel_id":"disney.br","category_id":"3","tv_archive":0}""",
+        "4" to """{"num":6,"name":"BR | ESPN 4K","stream_type":"live","stream_id":106,"stream_icon":"","epg_channel_id":"","category_id":"4","tv_archive":0}""",
+        "4" to """{"num":7,"name":"BR | ESPN FHD","stream_type":"live","stream_id":107,"stream_icon":"","epg_channel_id":"espn.br","category_id":"4","tv_archive":0}""",
+        "4" to """{"num":8,"name":"BR | ESPN HD","stream_type":"live","stream_id":108,"stream_icon":"","epg_channel_id":"espn.br","category_id":"4","tv_archive":0}""",
+        "4" to """{"num":9,"name":"BR | ESPN SD","stream_type":"live","stream_id":109,"stream_icon":"","epg_channel_id":"","category_id":"4","tv_archive":0}""",
         "99" to """{"num":5,"name":"Canal Adulto XXX","stream_type":"live","stream_id":199,"stream_icon":"","epg_channel_id":"","category_id":"99","is_adult":1}""",
     )
     val filtered = if (categoryId.isNullOrBlank()) all else all.filter { it.first == categoryId }
@@ -220,14 +228,22 @@ private fun shortEpgJson(nowSec: Long): String {
     """.trimIndent()
 }
 
-private const val XMLTV_SAMPLE = """<?xml version="1.0" encoding="UTF-8"?>
+/** Três programas por canal, com um no ar agora; tem a linha DOCTYPE, como nos painéis de verdade. */
+private fun xmltv(nowMillis: Long): String {
+    val format = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.ROOT)
+    fun at(minutes: Int) = format.format(Date(nowMillis + minutes * 60_000L))
+    fun programmes(channel: String, vararg titles: String) = titles.withIndex().joinToString("\n") { (i, title) ->
+        """<programme start="${at(i * 60 - 20)}" stop="${at(i * 60 + 40)}" channel="$channel"><title>$title</title><desc>Guia do painel.</desc></programme>"""
+    }
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
 <tv>
   <channel id="globo.br"><display-name>Globo FHD</display-name></channel>
-  <programme start="20261217200000 -0300" stop="20261217210000 -0300" channel="globo.br">
-    <title>Jornal Nacional</title>
-    <desc>Noticiário nacional.</desc>
-  </programme>
+  <channel id="espn.br"><display-name>ESPN</display-name></channel>
+  ${programmes("globo.br", "Jornal Nacional", "Novela das 9", "Filme da Noite")}
+  ${programmes("espn.br", "Futebol ao Vivo", "SportsCenter", "Linha de Passe")}
 </tv>"""
+}
 
 fun main(args: Array<String>) {
     val host = args.indexOf("--host").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) } ?: "127.0.0.1"

@@ -6,6 +6,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.Profile
 import com.saile.sxtream.core.security.InMemorySecretVault
@@ -34,6 +35,7 @@ class ProfilesViewModelTest {
             userData = UserDataStore(db),
             client = XtreamClient(),
             clock = FakeClock(),
+            guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"),
         )
     }
 

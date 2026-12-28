@@ -5,6 +5,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.DisplayPrefs
 import com.saile.sxtream.core.model.MediaKind
@@ -27,7 +28,7 @@ class CategoryBrowseTest {
         vodStreams = "[${movie(1, "1")},${movie(2, "2")},${movie(3, "2")}]"
     }
     private val session = createDatabase(DatabaseDriverFactory().createDriver()).let { db ->
-        SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient())
+        SXtreamSession(InMemorySecretVault(), CatalogStore(db), UserDataStore(db), XtreamClient(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
     }
 
     private fun movie(id: Int, category: String) =

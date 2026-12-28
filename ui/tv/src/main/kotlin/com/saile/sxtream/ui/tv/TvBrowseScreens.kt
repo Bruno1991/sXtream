@@ -64,6 +64,20 @@ fun TvLiveScreen(
         vm.load(false)
         vm.keepUpdated()
     }
+    LaunchedEffect(Unit) { vm.keepGuideUpdated() }
+
+    state.details?.let { details ->
+        TvChannelDialog(
+            details = details,
+            favorite = details.channel.key in state.favoriteKeys,
+            onPlay = { channel ->
+                vm.closeDetails()
+                onPlayChannel(channel, state.visibleItems)
+            },
+            onToggleFavorite = { vm.toggleFavorite(details.channel) },
+            onDismiss = vm::closeDetails,
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Barra de controles + EPG ao vivo do canal focado
@@ -86,9 +100,9 @@ fun TvLiveScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (next != null) {
+                if (state.visibleItems.isNotEmpty() || next != null) {
                     Text(
-                        text = "A seguir: ${next.title}",
+                        text = next?.let { "A seguir: ${it.title}" } ?: "Segure OK no canal: programação e qualidade",
                         color = SlatePalette.Slate100,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -132,6 +146,7 @@ fun TvLiveScreen(
                             val fav = ch.key in state.favoriteKeys
                             TvCardSurface(
                                 onClick = { onPlayChannel(ch, state.visibleItems) },
+                                onLongClick = { vm.openDetails(ch) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onFocusChanged { if (it.isFocused) scope.launch { vm.onFocusChannel(ch) } },
@@ -158,8 +173,17 @@ fun TvLiveScreen(
                                         )
                                         if (locked) {
                                             Text("Pede o PIN parental", color = SlatePalette.Danger, fontSize = 12.sp)
-                                        } else if (ch.quality.label.isNotEmpty()) {
-                                            Text(ch.quality.label, color = SlatePalette.Slate100, fontSize = 12.sp)
+                                        } else {
+                                            val detail = state.guide[ch.key]?.current?.title ?: ch.quality.label
+                                            if (detail.isNotEmpty()) {
+                                                Text(
+                                                    detail,
+                                                    color = SlatePalette.Slate100,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
                                     }
                                     if (fav) {
@@ -181,6 +205,7 @@ fun TvLiveScreen(
                             TvMediaCard(
                                 item = ch,
                                 onClick = { onPlayChannel(ch, state.visibleItems) },
+                                onLongClick = { vm.openDetails(ch) },
                                 modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) scope.launch { vm.onFocusChannel(ch) } },
                             )
                         }

@@ -6,6 +6,8 @@ import com.saile.sxtream.core.common.AppResult
 import com.saile.sxtream.core.common.SystemAppClock
 import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.UserDataStore
+import com.saile.sxtream.core.epg.GuideKeys
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.epg.epgNowNext
 import com.saile.sxtream.core.model.Account
 import com.saile.sxtream.core.model.AccountInfo
@@ -17,8 +19,10 @@ import com.saile.sxtream.core.model.EpgNowNext
 import com.saile.sxtream.core.model.Episode
 import com.saile.sxtream.core.model.EpisodeRef
 import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.FavoriteRemoval
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.LiveFormat
+import com.saile.sxtream.core.model.LiveMaxQuality
 import com.saile.sxtream.core.model.MediaItem
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.Movie
@@ -38,6 +42,8 @@ import com.saile.sxtream.core.security.SecretVault
 import com.saile.sxtream.core.xtream.DezPilaApiClient
 import com.saile.sxtream.core.xtream.DezPilaConfig
 import com.saile.sxtream.core.xtream.XtreamClient
+import com.saile.sxtream.core.xtream.exactTitle
+import com.saile.sxtream.core.xtream.groupLiveChannels
 import com.saile.sxtream.core.xtream.mergeLiveCategories
 import com.saile.sxtream.core.xtream.naturalCompare
 import com.saile.sxtream.core.xtream.searchKey
@@ -77,6 +83,8 @@ data class CatalogViewKey(
     val parental: ParentalConfig,
     val unlocked: Boolean,
     val sortOrder: SortOrder,
+    /** Qualidade e internet escolhidas: decidem qual transmissão cada cartão de canal toca. */
+    val liveLimit: Pair<LiveMaxQuality, Int>,
 ) {
     /** Falso se o que estava na tela era de outro perfil, conta ou bloqueio e não pode continuar visível. */
     fun sameViewer(other: CatalogViewKey): Boolean =
@@ -100,6 +108,7 @@ class SXtreamSession(
     /** Se a conferência automática pode usar a rede agora (no Android, só rede não tarifada). */
     private val allowBackgroundRefresh: () -> Boolean = { true },
     val dezPilaClient: DezPilaApiClient = DezPilaApiClient(),
+    guideSource: GuideSource = GuideSource(),
 ) {
     private val background = CoroutineScope(SupervisorJob() + io)
     private val backgroundMutex = Mutex()
@@ -153,6 +162,10 @@ class SXtreamSession(
 
     private val _parental = MutableStateFlow(loadParental())
     val parental: StateFlow<ParentalConfig> = _parental.asStateFlow()
+
+    val guide = LiveGuide(guideSource, userData, catalog, client, clock) { _account.value }
+    private val guideAttempt = AtomicLong(NEVER)
+    private val backup = FavoritesBackup(userData, catalog, clock)
 
     private fun loadAccount(): Account? =
         vault.get(KEY_ACCOUNT)?.let { runCatching { json.decodeFromString<Account>(it) }.getOrNull() }
@@ -330,6 +343,7 @@ class SXtreamSession(
         previews.clear()
         synchronized(infos) { infos.clear() }
         lastAttempts.clear()
+        guideAttempt.set(NEVER)
         emptyKinds.clear()
         _catalogVersions.update { versions -> MediaKind.entries.associateWith { (versions[it] ?: 0L) + 1L } }
     }
@@ -473,14 +487,23 @@ class SXtreamSession(
         limit: Int = Int.MAX_VALUE,
         newestFirst: Boolean = false,
     ): List<MediaItem> = withContext(io) {
-        val saved = catalog.getMediaByCategory(kind, categoryId, limit.toLong(), newestFirst)
+        // Várias transmissões viram um cartão: o limite de canais só vale depois de juntá-las.
+        val readLimit = if (kind == MediaKind.LIVE) Long.MAX_VALUE else limit.toLong()
+        val saved = catalog.getMediaByCategory(kind, categoryId, readLimit, newestFirst)
         val items = if (saved.isEmpty() && catalogAgeMillis(kind) == null) {
             val preview = categoryPreview(kind, categoryId)
-            (if (newestFirst) preview.sortedByDescending { it.addedMillis } else preview).take(limit)
+            val ordered = if (newestFirst) preview.sortedByDescending { it.addedMillis } else preview
+            if (kind == MediaKind.LIVE) ordered else ordered.take(limit)
         } else {
             saved
         }
-        filterAndSortItems(items, if (newestFirst) SortOrder.PANEL else _prefs.value.sortOrder)
+        val visible = filterAndSortItems(items, if (newestFirst) SortOrder.PANEL else _prefs.value.sortOrder)
+        if (kind == MediaKind.LIVE) liveCards(visible).take(limit) else visible
+    }
+
+    /** Um cartão por canal, com a transmissão que cabe no limite de qualidade e de internet. */
+    private fun liveCards(items: List<MediaItem>): List<LiveChannel> = _prefs.value.let { prefs ->
+        groupLiveChannels(items.filterIsInstance<LiveChannel>(), prefs.liveMaxQuality, prefs.liveBandwidthMbps)
     }
 
     private suspend fun categoryPreview(kind: MediaKind, categoryId: String): List<MediaItem> {
@@ -523,10 +546,12 @@ class SXtreamSession(
         val rawCats = catalog.getCategories(kind)
         val rawItems = catalog.getMediaItems(kind)
         val (cats, items) = if (kind == MediaKind.LIVE) mergeLiveCategories(rawCats, rawItems) else (rawCats to rawItems)
+        if (kind == MediaKind.LIVE) refreshGuideInBackground()
+        val visible = filterAndSortItems(items)
         AppResult.Ok(
             CatalogSnapshot(
                 categories = filterCategories(cats),
-                items = filterAndSortItems(items),
+                items = if (kind == MediaKind.LIVE) liveCards(visible) else visible,
                 version = version,
             ),
         )
@@ -540,6 +565,7 @@ class SXtreamSession(
         parental = _parental.value,
         unlocked = parentalPolicy.isTemporarilyUnlocked(),
         sortOrder = _prefs.value.sortOrder,
+        liveLimit = _prefs.value.liveMaxQuality to _prefs.value.liveBandwidthMbps,
     )
 
     fun lastCategory(kind: MediaKind): String? = _prefs.value.lastCategories[kind.name]
@@ -696,23 +722,48 @@ class SXtreamSession(
         return withContext(io) {
             filterAndSortItems(catalog.searchItems(norm, limitPerKind = limit.toLong()), SortOrder.PANEL)
                 .groupBy { it.kind }
-                .flatMap { (_, items) -> items.take(SEARCH_LIMIT) }
+                .flatMap { (kind, items) -> (if (kind == MediaKind.LIVE) liveCards(items) else items).take(SEARCH_LIMIT) }
         }
     }
 
     // ---------- Favoritos, Progresso e EPG ----------
 
-    fun toggleFavorite(item: MediaItem): Boolean = userData.toggleFavorite(
-        Favorite(
-            profileId = _activeProfile.value.id,
-            itemKey = item.key,
-            kind = item.kind,
-            itemId = item.id,
-            title = item.title,
-            iconUrl = item.iconUrl,
-            addedAtMillis = clock.nowEpochMillis(),
-        ),
-    )
+    /** Canal: vale em qualquer qualidade. Se uma delas já é favorita, todas saem; senão entra a escolhida. */
+    fun toggleFavorite(item: MediaItem): Boolean {
+        val profileId = _activeProfile.value.id
+        val now = clock.nowEpochMillis()
+        if (item is LiveChannel) {
+            val saved = userData.getFavorites(profileId).mapTo(HashSet()) { it.itemKey }
+            val favorites = item.variants.map { it.key }.filter { it in saved }
+            if (favorites.isNotEmpty()) {
+                favorites.forEach { userData.applyRemoval(FavoriteRemoval(profileId, it, now)) }
+                return false
+            }
+        }
+        return userData.toggleFavorite(
+            Favorite(
+                profileId = profileId,
+                itemKey = item.key,
+                kind = item.kind,
+                itemId = item.id,
+                title = if (item is LiveChannel) item.exactTitle() else item.title,
+                iconUrl = item.iconUrl,
+                addedAtMillis = now,
+            ),
+        )
+    }
+
+    /** Conteúdo do arquivo de backup dos favoritos da conta atual, sem nenhuma credencial. */
+    suspend fun exportFavorites(): AppResult<String> = withContext(io) {
+        val acc = _account.value ?: return@withContext AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
+        AppResult.Ok(backup.export(acc.username))
+    }
+
+    /** Devolve quantos favoritos entraram. */
+    suspend fun importFavorites(text: String): AppResult<Int> = withContext(io) {
+        val acc = _account.value ?: return@withContext AppResult.Err(AppError.Auth("Nenhuma conta configurada."))
+        backup.import(text, acc.username).also { if (it is AppResult.Ok) reloadProfiles() }
+    }
 
     fun recordPlayback(item: MediaItem, positionMs: Long, durationMs: Long, completed: Boolean, episode: EpisodeRef? = null) {
         userData.saveProgress(
@@ -732,8 +783,52 @@ class SXtreamSession(
         )
     }
 
-    suspend fun loadShortEpg(channel: LiveChannel): Pair<List<EpgEntry>, EpgNowNext> = withContext(io) {
+    /** Baixa o guia completo agora, em qualquer rede. */
+    suspend fun refreshGuide(): AppResult<Unit> = withContext(io) { guide.refresh() }
+
+    fun setGuideEnabled(enabled: Boolean) {
+        updatePrefs { it.copy(guideEnabled = enabled) }
+        if (enabled) refreshGuideInBackground() else background.launch { guide.clear() }
+    }
+
+    private fun guideIsFresh(): Boolean =
+        guide.updatedAtMillis()?.let { clock.nowEpochMillis() - it < _prefs.value.guideHours * HOUR_MS } == true
+
+    /** O guia passa de 15 MB: sozinho, só em rede sem cobrança, e depois do catálogo se ele também estiver vencido. */
+    private fun refreshGuideInBackground() {
+        if (!_prefs.value.guideEnabled || _account.value == null || guideIsFresh() || !allowBackgroundRefresh()) return
+        val now = clock.monotonicMillis()
+        val last = guideAttempt.get()
+        if (last != NEVER && now - last < GUIDE_RETRY_MS) return
+        if (!guideAttempt.compareAndSet(last, now)) return
+        background.launch {
+            backgroundMutex.withLock {
+                try {
+                    if (_prefs.value.guideEnabled && allowBackgroundRefresh()) guide.refresh(::guideIsFresh)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // O guia salvo continua valendo; tenta de novo mais tarde.
+                }
+            }
+        }
+    }
+
+    fun guideKeys(channels: List<LiveChannel>): Map<String, List<String>> = channels.associate { it.key to GuideKeys.of(it) }
+
+    /** Agora e a seguir dos canais de uma lista, só do guia salvo: não consulta o painel canal por canal. */
+    suspend fun guideNowNext(keys: Map<String, List<String>>): Map<String, EpgNowNext> = withContext(io) {
+        if (_prefs.value.guideEnabled) guide.nowNext(keys) else emptyMap()
+    }
+
+    /** Programação de um canal: do guia completo ou, se ele não tiver o canal, da consulta curta ao painel. */
+    suspend fun channelEpg(channel: LiveChannel, limit: Int = 8): Pair<List<EpgEntry>, EpgNowNext> = withContext(io) {
         val now = clock.nowEpochMillis()
+        if (_prefs.value.guideEnabled) {
+            refreshGuideInBackground()
+            val entries = guide.schedule(channel, limit)
+            if (entries.isNotEmpty()) return@withContext entries to epgNowNext(entries, now)
+        }
         val cached = userData.getEpgForChannel(channel.id, now)
         if (cached.isNotEmpty()) return@withContext cached to epgNowNext(cached, now)
         val acc = _account.value ?: return@withContext emptyList<EpgEntry>() to EpgNowNext()
@@ -827,6 +922,8 @@ class SXtreamSession(
         private const val SEARCH_LIMIT = 60
         private const val CATALOG_CHECK_MS = 6L * 3_600_000L
         private const val RETRY_PAUSE_MS = 30_000L
+        private const val GUIDE_RETRY_MS = 10L * 60_000L
+        private const val HOUR_MS = 3_600_000L
         private const val NEVER = Long.MIN_VALUE
     }
 }

@@ -4,9 +4,7 @@ import com.saile.sxtream.core.common.AppClock
 import com.saile.sxtream.core.common.SystemAppClock
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
+import kotlin.io.encoding.Base64
 
 /**
  * Gerenciador de PIN com PBKDF2-SHA256 (150.000 iterações, sal aleatório de 16 bytes)
@@ -14,7 +12,6 @@ import javax.crypto.spec.PBEKeySpec
  */
 object PinHasher {
     private const val ITERATIONS = 150_000
-    private const val KEY_BITS = 256
     private const val SALT_BYTES = 16
     private val random = SecureRandom()
 
@@ -37,29 +34,18 @@ object PinHasher {
     fun hash(pin: String): String {
         require(validatePin(pin) == null) { validatePin(pin) ?: "PIN inválido." }
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
-        val derived = pbkdf2(pin, salt, ITERATIONS)
-        val enc = Base64.getEncoder()
-        return "pbkdf2_sha256\$$ITERATIONS\$${enc.encodeToString(salt)}\$${enc.encodeToString(derived)}"
+        val derived = Pbkdf2.sha256(pin, salt, ITERATIONS)
+        return "pbkdf2_sha256\$$ITERATIONS\$${Base64.encode(salt)}\$${Base64.encode(derived)}"
     }
 
     fun verify(pin: String, storedHash: String): Boolean {
         val parts = storedHash.split('$')
         if (parts.size != 4 || parts[0] != "pbkdf2_sha256") return false
         val iterations = parts[1].toIntOrNull()?.takeIf { it >= 10_000 } ?: return false
-        val dec = Base64.getDecoder()
-        val salt = runCatching { dec.decode(parts[2]) }.getOrNull() ?: return false
-        val expected = runCatching { dec.decode(parts[3]) }.getOrNull() ?: return false
-        val actual = pbkdf2(pin, salt, iterations)
+        val salt = runCatching { Base64.decode(parts[2]) }.getOrNull() ?: return false
+        val expected = runCatching { Base64.decode(parts[3]) }.getOrNull() ?: return false
+        val actual = Pbkdf2.sha256(pin, salt, iterations)
         return MessageDigest.isEqual(actual, expected)
-    }
-
-    private fun pbkdf2(pin: String, salt: ByteArray, iterations: Int): ByteArray {
-        val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, KEY_BITS)
-        return try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        } finally {
-            spec.clearPassword()
-        }
     }
 }
 

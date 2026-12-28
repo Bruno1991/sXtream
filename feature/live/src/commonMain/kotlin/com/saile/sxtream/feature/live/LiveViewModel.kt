@@ -2,6 +2,7 @@ package com.saile.sxtream.feature.live
 
 import com.saile.sxtream.core.common.AppResult
 import com.saile.sxtream.core.model.Category
+import com.saile.sxtream.core.model.EpgEntry
 import com.saile.sxtream.core.model.EpgNowNext
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.MediaKind
@@ -12,13 +13,37 @@ import com.saile.sxtream.feature.onboarding.CatalogViewKey
 import com.saile.sxtream.feature.onboarding.CatalogViewModel
 import com.saile.sxtream.feature.onboarding.MY_LIST_CATEGORY
 import com.saile.sxtream.feature.onboarding.SXtreamSession
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Programação e qualidades de um canal, abertas pelo menu do cartão. */
+data class ChannelDetails(
+    val channel: LiveChannel,
+    val nowMillis: Long,
+    val loading: Boolean = true,
+    val schedule: List<EpgEntry> = emptyList(),
+)
+
+data class ScheduleLine(val time: String, val title: String, val description: String, val onAir: Boolean)
+
+fun ChannelDetails.scheduleLines(): List<ScheduleLine> {
+    val clock = SimpleDateFormat("HH:mm", Locale.ROOT)
+    return schedule.map { ScheduleLine(clock.format(Date(it.startMillis)), it.title, it.description, onAir = nowMillis in it.startMillis until it.endMillis) }
+}
 
 data class LiveUiState(
     val loading: Boolean = false,
@@ -35,6 +60,9 @@ data class LiveUiState(
     val lockedKeys: Set<String> = emptySet(),
     val focusedChannelId: String? = null,
     val focusedEpg: EpgNowNext = EpgNowNext(),
+    /** Programa no ar por chave de canal; vazio enquanto não há guia salvo. */
+    val guide: Map<String, EpgNowNext> = emptyMap(),
+    val details: ChannelDetails? = null,
 ) {
     /** Recalcula a lista visível a partir da categoria, dos favoritos e do texto digitado. */
     fun filtered(): LiveUiState {
@@ -74,7 +102,7 @@ class LiveViewModel(
         _state.update { it.copy(loading = forceRefresh || it.allItems.isEmpty(), error = null) }
 
     override fun onUnchanged() {
-        val favorites = favoriteKeys()
+        val favorites = favoriteKeys(_state.value.allItems)
         val mode = session.prefs.value.liveViewMode
         _state.update {
             if (it.favoriteKeys == favorites && it.layoutMode == mode) {
@@ -103,7 +131,7 @@ class LiveViewModel(
                         selectedCategoryId = remembered?.takeIf { id -> id == MY_LIST_CATEGORY || categories.any { it.id == id } },
                         allItems = channels,
                         lockedKeys = locked,
-                        favoriteKeys = favoriteKeys(),
+                        favoriteKeys = favoriteKeys(channels),
                         layoutMode = session.prefs.value.liveViewMode,
                         sortOrder = key.sortOrder,
                     ).filtered()
@@ -117,8 +145,38 @@ class LiveViewModel(
         }
     }
 
-    private fun favoriteKeys(): Set<String> =
-        session.userData.getFavorites(session.activeProfile.value.id).mapTo(HashSet()) { it.itemKey }
+    /** Cartões favoritos: basta uma das qualidades do canal estar na lista. */
+    private fun favoriteKeys(cards: List<LiveChannel>): Set<String> {
+        val saved = session.userData.getFavorites(session.activeProfile.value.id).mapTo(HashSet()) { it.itemKey }
+        return cards.filter { card -> card.key in saved || card.variants.any { it.key in saved } }.mapTo(HashSet()) { it.key }
+    }
+
+    /** Enquanto a tela estiver aberta, mantém "Agora" em dia: a cada minuto, com guia novo ou com outra lista. */
+    suspend fun keepGuideUpdated(): Unit = withContext(Dispatchers.Default) {
+        val channels = _state.map { it.allItems }.distinctUntilChanged { old, new -> old === new }
+        combine(channels, session.guide.version, session.prefs.map { it.guideEnabled }.distinctUntilChanged()) { list, _, _ -> list }
+            .collectLatest { list ->
+                val keys = session.guideKeys(list)
+                while (true) {
+                    val guide = session.guideNowNext(keys)
+                    _state.update { if (it.guide == guide) it else it.copy(guide = guide) }
+                    delay(GUIDE_TICK_MS)
+                }
+            }
+    }
+
+    fun openDetails(channel: LiveChannel) {
+        _state.update { it.copy(details = ChannelDetails(channel, session.clock.nowEpochMillis())) }
+        scope.launch {
+            // Canal bloqueado não mostra o que está passando.
+            val schedule = if (channel.key in _state.value.lockedKeys) emptyList() else session.channelEpg(channel, SCHEDULE_ITEMS).first
+            _state.update {
+                if (it.details?.channel?.key == channel.key) it.copy(details = it.details.copy(loading = false, schedule = schedule)) else it
+            }
+        }
+    }
+
+    fun closeDetails() = _state.update { it.copy(details = null) }
 
     fun selectCategory(categoryId: String?) {
         _state.update { it.copy(selectedCategoryId = categoryId).filtered() }
@@ -138,7 +196,7 @@ class LiveViewModel(
     suspend fun onFocusChannel(channel: LiveChannel) {
         if (_state.value.focusedChannelId == channel.id) return
         _state.update { it.copy(focusedChannelId = channel.id, focusedEpg = EpgNowNext()) }
-        val (_, nowNext) = session.loadShortEpg(channel)
+        val (_, nowNext) = session.channelEpg(channel)
         _state.update { if (it.focusedChannelId == channel.id) it.copy(focusedEpg = nowNext) else it }
     }
 
@@ -155,7 +213,7 @@ class LiveViewModel(
 
     fun toggleFavorite(channel: LiveChannel) {
         session.toggleFavorite(channel)
-        val favorites = favoriteKeys()
+        val favorites = favoriteKeys(_state.value.allItems)
         _state.update {
             val next = it.copy(favoriteKeys = favorites)
             if (it.selectedCategoryId == MY_LIST_CATEGORY) next.filtered() else next
@@ -164,5 +222,7 @@ class LiveViewModel(
 
     private companion object {
         const val QUERY_DELAY_MS = 150L
+        const val GUIDE_TICK_MS = 60_000L
+        const val SCHEDULE_ITEMS = 12
     }
 }

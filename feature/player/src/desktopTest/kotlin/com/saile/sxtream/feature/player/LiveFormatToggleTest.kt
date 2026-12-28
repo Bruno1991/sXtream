@@ -4,6 +4,7 @@ import com.saile.sxtream.core.database.CatalogStore
 import com.saile.sxtream.core.database.DatabaseDriverFactory
 import com.saile.sxtream.core.database.UserDataStore
 import com.saile.sxtream.core.database.createDatabase
+import com.saile.sxtream.core.epg.GuideSource
 import com.saile.sxtream.core.model.LiveChannel
 import com.saile.sxtream.core.model.LiveFormat
 import com.saile.sxtream.core.player.AspectMode
@@ -48,7 +49,7 @@ class LiveFormatToggleTest {
         val db = createDatabase(DatabaseDriverFactory().createDriver())
         val vault = InMemorySecretVault()
         vault.put("account_json", """{"server":"http://127.0.0.1:9999","username":"u","password":"p"}""")
-        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient())
+        val session = SXtreamSession(vault, CatalogStore(db), UserDataStore(db), XtreamClient(), guideSource = GuideSource(claroUrl = "http://127.0.0.1:9"))
         val controller = StubController()
         val vm = PlayerViewModel(session, controller)
 
