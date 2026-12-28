@@ -236,7 +236,7 @@ class CatalogStore(db: SXtreamDatabase) {
                 }
                 // EPG e marcas de cache são da conta anterior (ids de canal se repetem entre painéis).
                 q.deleteAllEpg()
-                q.deleteAllCacheMeta()
+                q.deleteCatalogCacheMeta()
             }
         }
     }

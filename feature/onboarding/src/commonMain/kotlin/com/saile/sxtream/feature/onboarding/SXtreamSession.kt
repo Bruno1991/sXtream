@@ -135,7 +135,8 @@ class SXtreamSession(
     val parentalPolicy = ParentalPolicy(clock)
     val pinLockout = PinLockout(clock, vault)
 
-    private val _account = MutableStateFlow<Account?>(loadAccount())
+    private val accountScopes = AccountScopes(vault)
+    private val _account = MutableStateFlow<Account?>(loadAccount()?.also(::useDataOf))
     val account: StateFlow<Account?> = _account.asStateFlow()
 
     private val _accountInfo = MutableStateFlow<AccountInfo?>(null)
@@ -155,6 +156,11 @@ class SXtreamSession(
 
     private fun loadAccount(): Account? =
         vault.get(KEY_ACCOUNT)?.let { runCatching { json.decodeFromString<Account>(it) }.getOrNull() }
+
+    /** Favoritos e progresso passam a ser os desta conta. */
+    private fun useDataOf(account: Account) {
+        userData.accountScope = accountScopes.scopeFor(account)
+    }
 
     private fun loadPrefs(): DisplayPrefs =
         vault.get(KEY_PREFS)?.let { runCatching { json.decodeFromString<DisplayPrefs>(it) }.getOrNull() } ?: DisplayPrefs()
@@ -188,6 +194,7 @@ class SXtreamSession(
         if (result is AppResult.Ok) {
             val changed = _account.value?.server != account.server || _account.value?.username != account.username
             vault.put(KEY_ACCOUNT, json.encodeToString(account))
+            useDataOf(account)
             _account.value = account
             _accountInfo.value = result.value
             if (changed) {

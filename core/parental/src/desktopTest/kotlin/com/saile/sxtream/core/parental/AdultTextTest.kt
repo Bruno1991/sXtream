@@ -20,6 +20,8 @@ class AdultTextTest {
             "Sexy Hot",
             "Adultos",
             "Hentai",
+            "Hustler TV",
+            "Penthouse HD",
         ).forEach { assertTrue(policy.isAdultText(it), "deveria ser adulto: $it") }
     }
 

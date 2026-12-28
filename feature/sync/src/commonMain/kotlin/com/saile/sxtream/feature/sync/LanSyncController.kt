@@ -32,7 +32,8 @@ class LanSyncController(
         return engine.syncWithLan(
             account = account,
             initialSnapshot = exportSnapshot(),
-            onMerged = ::applySnapshot,
+            // Quem troca de conta no meio não recebe os favoritos da anterior.
+            onMerged = { if (session.account.value == account) applySnapshot(it) },
         )
     }
 

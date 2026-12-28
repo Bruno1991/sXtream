@@ -60,6 +60,32 @@ class DataCleanupTest {
     }
 
     @Test
+    fun `cada conta tem favoritos, progresso e remoções próprios`() {
+        val fav = Favorite("main", "vod:9", MediaKind.VOD, "9", "Filme", "", 1_000L)
+        user.upsertProfile(Profile(id = "kid", name = "Kid", avatar = AvatarId.entries.first(), kids = true))
+        user.upsertFavorite(fav)
+        user.accountScope = "c2"
+        assertEquals(0, user.getFavorites("main").size)
+        user.toggleFavorite(fav.copy(itemKey = "vod:7", itemId = "7"))
+        user.toggleFavorite(fav.copy(itemKey = "vod:7", itemId = "7", addedAtMillis = 2_000L))
+        user.upsertFavorite(fav.copy(profileId = "kid", itemKey = "vod:8", itemId = "8"))
+        user.saveProgress(PlaybackProgress("main", "vod:9", MediaKind.VOD, "9", "Filme", "", null, 1L, 2L, false, 1L))
+        assertEquals("main", user.getProgress("main").single().profileId)
+        assertEquals("kid", user.getFavorites("kid").single().profileId)
+
+        user.accountScope = ""
+        catalog.clearAll() // trocar de conta limpa o catálogo, não os dados das contas
+        assertEquals(listOf("vod:9"), user.getFavorites("main").map { it.itemKey })
+        assertEquals(0, user.getProgress("main").size)
+        assertEquals(0, user.getFavoriteRemovals(3_000L).size)
+        user.deleteProfile("kid")
+
+        user.accountScope = "c2"
+        assertEquals(0, user.getFavorites("kid").size)
+        assertEquals(listOf(FavoriteRemoval("main", "vod:7", 2_000L)), user.getFavoriteRemovals(3_000L))
+    }
+
+    @Test
     fun `EPG antigo é podado ao gravar programação nova`() {
         val day = 86_400_000L
         user.saveEpgEntries(listOf(EpgEntry(channelId = "101", title = "Antigo", startMillis = 0, endMillis = 1_000)))

@@ -16,6 +16,22 @@ class UserDataStore(db: SXtreamDatabase) {
     private val q = db.sXtreamQueries
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * Conta dona dos favoritos e do progresso; os perfis são os mesmos em todas. Vazio é a primeira conta do
+     * aparelho, que assim mantém o que já estava salvo. Nas outras, `profile_id` guarda "conta:perfil".
+     */
+    @Volatile
+    var accountScope: String = ""
+
+    private fun scoped(profileId: String) = if (accountScope.isEmpty()) profileId else "$accountScope:$profileId"
+
+    /** Perfil do valor salvo, ou nulo se ele for de outra conta. */
+    private fun unscoped(saved: String): String? {
+        val scope = accountScope
+        if (scope.isEmpty()) return saved.takeUnless { ':' in it }
+        return if (saved.startsWith("$scope:")) saved.substring(scope.length + 1) else null
+    }
+
     // ---------- Perfis ----------
 
     fun ensureMainProfile() {
@@ -43,8 +59,8 @@ class UserDataStore(db: SXtreamDatabase) {
     fun deleteProfile(profileId: String) {
         if (profileId == Profile.MAIN_ID) return
         q.transaction {
-            q.deleteFavoritesByProfile(profileId)
-            q.deleteProgressByProfile(profileId)
+            q.deleteFavoritesOfAllAccounts(profileId)
+            q.deleteProgressOfAllAccounts(profileId)
             q.deleteProfile(profileId)
         }
     }
@@ -52,9 +68,9 @@ class UserDataStore(db: SXtreamDatabase) {
     // ---------- Favoritos ----------
 
     fun getFavorites(profileId: String): List<Favorite> =
-        q.selectFavoritesByProfile(profileId).executeAsList().map { r ->
+        q.selectFavoritesByProfile(scoped(profileId)).executeAsList().map { r ->
             Favorite(
-                profileId = r.profile_id,
+                profileId = profileId,
                 itemKey = r.item_key,
                 kind = MediaKind.valueOf(r.kind),
                 itemId = r.item_id,
@@ -67,7 +83,7 @@ class UserDataStore(db: SXtreamDatabase) {
     fun upsertFavorite(favorite: Favorite) = q.transaction {
         q.deleteCacheMeta(removalKey(favorite.profileId, favorite.itemKey))
         q.upsertFavorite(
-            profile_id = favorite.profileId,
+            profile_id = scoped(favorite.profileId),
             item_key = favorite.itemKey,
             kind = favorite.kind.name,
             item_id = favorite.itemId,
@@ -96,7 +112,7 @@ class UserDataStore(db: SXtreamDatabase) {
 
     /** Apaga o favorito e registra a remoção, para ela chegar aos outros aparelhos. */
     fun applyRemoval(removal: FavoriteRemoval) = q.transaction {
-        q.deleteFavorite(removal.profileId, removal.itemKey)
+        q.deleteFavorite(scoped(removal.profileId), removal.itemKey)
         q.upsertCacheMeta(removalKey(removal.profileId, removal.itemKey), removal.removedAtMillis)
     }
 
@@ -108,29 +124,29 @@ class UserDataStore(db: SXtreamDatabase) {
                 q.deleteCacheMeta(r.cache_key)
                 null
             } else {
-                FavoriteRemoval(parts[1], parts[2], r.updated_at_millis)
+                unscoped(parts[1])?.let { FavoriteRemoval(it, parts[2], r.updated_at_millis) }
             }
         }
 
-    // Fica em cache_meta porque o banco ainda não tem migrações; sair da conta apaga junto, como deve ser.
-    private fun removalKey(profileId: String, itemKey: String) = "$REMOVAL_PREFIX$profileId|$itemKey"
+    // Fica em cache_meta porque o banco ainda não tem migrações.
+    private fun removalKey(profileId: String, itemKey: String) = "$REMOVAL_PREFIX${scoped(profileId)}|$itemKey"
 
     // ---------- Progresso / Continuar assistindo ----------
 
     fun getProgress(profileId: String, limit: Long = 60L): List<PlaybackProgress> =
-        q.selectProgressByProfile(profileId, limit).executeAsList().map(::toProgress)
+        q.selectProgressByProfile(scoped(profileId), limit).executeAsList().map { toProgress(it, profileId) }
 
     fun getProgressItem(profileId: String, itemKey: String): PlaybackProgress? =
         getProgress(profileId, limit = 200L).firstOrNull { it.itemKey == itemKey }
 
     fun clearProgress(profileId: String) {
-        q.deleteProgressByProfile(profileId)
+        q.deleteProgressByProfile(scoped(profileId))
     }
 
     fun saveProgress(progress: PlaybackProgress) {
         val epJson = progress.episode?.let { json.encodeToString(it) }
         q.upsertProgress(
-            profile_id = progress.profileId,
+            profile_id = scoped(progress.profileId),
             item_key = progress.itemKey,
             kind = progress.kind.name,
             item_id = progress.itemId,
@@ -190,8 +206,8 @@ class UserDataStore(db: SXtreamDatabase) {
         sortOrder = r.sort_order.toInt(),
     )
 
-    private fun toProgress(r: Progress_entity): PlaybackProgress = PlaybackProgress(
-        profileId = r.profile_id,
+    private fun toProgress(r: Progress_entity, profileId: String): PlaybackProgress = PlaybackProgress(
+        profileId = profileId,
         itemKey = r.item_key,
         kind = MediaKind.valueOf(r.kind),
         itemId = r.item_id,

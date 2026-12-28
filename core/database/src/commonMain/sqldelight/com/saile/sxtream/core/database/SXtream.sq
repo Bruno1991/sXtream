@@ -187,8 +187,8 @@ SELECT * FROM favorite_entity WHERE profile_id = ? ORDER BY added_at_millis DESC
 deleteFavorite:
 DELETE FROM favorite_entity WHERE profile_id = ? AND item_key = ?;
 
-deleteFavoritesByProfile:
-DELETE FROM favorite_entity WHERE profile_id = ?;
+deleteFavoritesOfAllAccounts:
+DELETE FROM favorite_entity WHERE profile_id = :profileId OR profile_id GLOB '*:' || :profileId;
 
 upsertProgress:
 INSERT OR REPLACE INTO progress_entity(profile_id, item_key, kind, item_id, title, icon_url, episode_json, position_ms, duration_ms, completed, updated_at_millis)
@@ -199,6 +199,9 @@ SELECT * FROM progress_entity WHERE profile_id = ? ORDER BY updated_at_millis DE
 
 deleteProgressByProfile:
 DELETE FROM progress_entity WHERE profile_id = ?;
+
+deleteProgressOfAllAccounts:
+DELETE FROM progress_entity WHERE profile_id = :profileId OR profile_id GLOB '*:' || :profileId;
 
 -- Queries de EPG
 upsertEpg:
@@ -227,5 +230,6 @@ SELECT * FROM cache_meta WHERE cache_key LIKE :prefix || '%';
 deleteCacheMeta:
 DELETE FROM cache_meta WHERE cache_key = ?;
 
-deleteAllCacheMeta:
-DELETE FROM cache_meta;
+-- As remoções de favorito ficam: são dos perfis de cada conta, não do catálogo.
+deleteCatalogCacheMeta:
+DELETE FROM cache_meta WHERE cache_key NOT LIKE 'favorite_removed|%';

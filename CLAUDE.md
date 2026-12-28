@@ -73,6 +73,9 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
   O servidor não entra na chave: a mesma conta chega por DNS diferentes.
 - **Favorito removido deixa registro** (`favorite_removed|perfil|item` em `cache_meta`): sem ele a sincronização o traria
   de volta. Apague favorito por `UserDataStore`, nunca direto na consulta.
+- **Favoritos e progresso por conta, perfis em comum:** `UserDataStore.accountScope` separa as contas em `profile_id`
+  (`main` na primeira, `c2:main` na segunda), sem migração. Quem decide o escopo é `AccountScopes`, com a mesma regra
+  do add-on; consulta nova nessas tabelas passa por `scoped()`.
 - **Edição sem `.sqm`:** o banco ainda não tem migrações. Mudar tabela exige a primeira migração, senão quem já tem o
   app perde perfis e favoritos.
 
