@@ -221,6 +221,9 @@ INSERT OR REPLACE INTO cache_meta(cache_key, updated_at_millis) VALUES (?, ?);
 selectCacheMeta:
 SELECT updated_at_millis FROM cache_meta WHERE cache_key = ?;
 
+selectCacheMetaByPrefix:
+SELECT * FROM cache_meta WHERE cache_key LIKE :prefix || '%';
+
 deleteCacheMeta:
 DELETE FROM cache_meta WHERE cache_key = ?;
 

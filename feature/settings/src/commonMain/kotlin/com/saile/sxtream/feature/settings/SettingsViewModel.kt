@@ -287,7 +287,7 @@ class SettingsViewModel(
     }
 
     fun clearFavorites() {
-        session.userData.clearFavorites(session.activeProfile.value.id)
+        session.userData.clearFavorites(session.activeProfile.value.id, session.clock.nowEpochMillis())
         _state.update { it.copy(feedback = "Favoritos do perfil atual limpos.") }
     }
 

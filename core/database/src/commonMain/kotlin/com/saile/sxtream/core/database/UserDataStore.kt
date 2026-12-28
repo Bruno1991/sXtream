@@ -4,6 +4,7 @@ import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.EpgEntry
 import com.saile.sxtream.core.model.EpisodeRef
 import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.FavoriteRemoval
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Profile
@@ -63,7 +64,8 @@ class UserDataStore(db: SXtreamDatabase) {
             )
         }
 
-    fun upsertFavorite(favorite: Favorite) {
+    fun upsertFavorite(favorite: Favorite) = q.transaction {
+        q.deleteCacheMeta(removalKey(favorite.profileId, favorite.itemKey))
         q.upsertFavorite(
             profile_id = favorite.profileId,
             item_key = favorite.itemKey,
@@ -78,7 +80,7 @@ class UserDataStore(db: SXtreamDatabase) {
     fun toggleFavorite(favorite: Favorite): Boolean {
         val exists = getFavorites(favorite.profileId).any { it.itemKey == favorite.itemKey }
         if (exists) {
-            q.deleteFavorite(favorite.profileId, favorite.itemKey)
+            applyRemoval(FavoriteRemoval(favorite.profileId, favorite.itemKey, favorite.addedAtMillis))
             return false
         }
         upsertFavorite(favorite)
@@ -88,7 +90,30 @@ class UserDataStore(db: SXtreamDatabase) {
     fun isFavorite(profileId: String, itemKey: String): Boolean =
         getFavorites(profileId).any { it.itemKey == itemKey }
 
-    fun clearFavorites(profileId: String) = q.deleteFavoritesByProfile(profileId)
+    fun clearFavorites(profileId: String, nowMillis: Long) = q.transaction {
+        for (fav in getFavorites(profileId)) applyRemoval(FavoriteRemoval(profileId, fav.itemKey, nowMillis))
+    }
+
+    /** Apaga o favorito e registra a remoção, para ela chegar aos outros aparelhos. */
+    fun applyRemoval(removal: FavoriteRemoval) = q.transaction {
+        q.deleteFavorite(removal.profileId, removal.itemKey)
+        q.upsertCacheMeta(removalKey(removal.profileId, removal.itemKey), removal.removedAtMillis)
+    }
+
+    /** Remoções recentes; as antigas são descartadas para a lista não crescer sem limite. */
+    fun getFavoriteRemovals(nowMillis: Long): List<FavoriteRemoval> =
+        q.selectCacheMetaByPrefix(REMOVAL_PREFIX).executeAsList().mapNotNull { r ->
+            val parts = r.cache_key.split('|', limit = 3)
+            if (parts.size < 3 || r.updated_at_millis < nowMillis - REMOVAL_RETENTION_MS) {
+                q.deleteCacheMeta(r.cache_key)
+                null
+            } else {
+                FavoriteRemoval(parts[1], parts[2], r.updated_at_millis)
+            }
+        }
+
+    // Fica em cache_meta porque o banco ainda não tem migrações; sair da conta apaga junto, como deve ser.
+    private fun removalKey(profileId: String, itemKey: String) = "$REMOVAL_PREFIX$profileId|$itemKey"
 
     // ---------- Progresso / Continuar assistindo ----------
 
@@ -181,5 +206,7 @@ class UserDataStore(db: SXtreamDatabase) {
 
     private companion object {
         const val EPG_RETENTION_MS = 24L * 3_600_000L
+        const val REMOVAL_PREFIX = "favorite_removed|"
+        const val REMOVAL_RETENTION_MS = 180L * 24L * 3_600_000L
     }
 }

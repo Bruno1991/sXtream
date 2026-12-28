@@ -40,12 +40,14 @@ class LanSyncController(
         val profiles = session.userData.getProfiles()
         val favorites = profiles.flatMap { session.userData.getFavorites(it.id) }
         val progress = profiles.flatMap { session.userData.getProgress(it.id, limit = 120L) }
+        val now = session.clock.nowEpochMillis()
         return SyncSnapshot(
             deviceId = engine.deviceId,
-            generatedAtMillis = session.clock.nowEpochMillis(),
+            generatedAtMillis = now,
             profiles = profiles,
             favorites = favorites,
             progress = progress,
+            removedFavorites = session.userData.getFavoriteRemovals(now),
         )
     }
 
@@ -55,6 +57,9 @@ class LanSyncController(
         }
         for (f in snapshot.favorites) {
             session.userData.upsertFavorite(f)
+        }
+        for (r in snapshot.removedFavorites) {
+            session.userData.applyRemoval(r)
         }
         for (pr in snapshot.progress) {
             session.userData.saveProgress(pr)

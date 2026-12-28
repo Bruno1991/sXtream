@@ -67,6 +67,11 @@ $env:JAVA_HOME = "C:\dev\jdk-17.0.2"
 - **Busca FTS com `CROSS JOIN`:** com `INNER JOIN` o SQLite varre os itens e repete o `MATCH` em cada um (segundos).
 - **Bloqueio por PIN é conferido no player** (`PlayerViewModel.heldByPin`), por onde tudo toca; a tela não precisa
   conferir. Ao sair use `stop()`, que fecha a conexão: há painéis que só aceitam uma.
+- **Sincronização também com o Kodi:** o add-on `s_Xtream_Addon` implementa o protocolo v2 em Python. Mudar `SyncCrypto`,
+  `LanSyncEngine`, `SyncSnapshot` ou `normalizeServerUrl` exige mudar `app/lan_sync.py` lá; `KodiInteropTest` guarda o
+  vetor comum. Campo novo no `SyncSnapshot` precisa de valor padrão, para as versões antigas continuarem lendo.
+- **Favorito removido deixa registro** (`favorite_removed|perfil|item` em `cache_meta`): sem ele a sincronização o traria
+  de volta. Apague favorito por `UserDataStore`, nunca direto na consulta.
 - **Edição sem `.sqm`:** o banco ainda não tem migrações. Mudar tabela exige a primeira migração, senão quem já tem o
   app perde perfis e favoritos.
 

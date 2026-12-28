@@ -1,6 +1,7 @@
 package com.saile.sxtream.core.sync
 
 import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.FavoriteRemoval
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Profile
 
@@ -12,7 +13,14 @@ object SyncMerger {
     fun merge(local: SyncSnapshot, remote: SyncSnapshot): SyncSnapshot {
         val mergedProfiles = mergeProfiles(local, remote)
         val validProfileIds = mergedProfiles.map { it.id }.toSet()
-        val mergedFavorites = mergeFavorites(local.favorites, remote.favorites, validProfileIds)
+        val allFavorites = mergeFavorites(local.favorites, remote.favorites, validProfileIds)
+        val allRemovals = mergeRemovals(local.removedFavorites + remote.removedFavorites, validProfileIds)
+        // Entre adicionar e remover, vale o que foi feito por último.
+        val mergedFavorites = allFavorites.filter { fav ->
+            val removal = allRemovals[fav.profileId to fav.itemKey]
+            removal == null || fav.addedAtMillis >= removal.removedAtMillis
+        }
+        val favoriteKeys = mergedFavorites.map { it.profileId to it.itemKey }.toSet()
         val mergedProgress = mergeProgress(local.progress, remote.progress, validProfileIds)
         return SyncSnapshot(
             deviceId = local.deviceId,
@@ -20,6 +28,7 @@ object SyncMerger {
             profiles = mergedProfiles,
             favorites = mergedFavorites,
             progress = mergedProgress,
+            removedFavorites = allRemovals.filterKeys { it !in favoriteKeys }.values.toList(),
         )
     }
 
@@ -57,6 +66,14 @@ object SyncMerger {
         }
         return map.values.sortedByDescending { it.addedAtMillis }
     }
+
+    private fun mergeRemovals(
+        removals: List<FavoriteRemoval>,
+        validProfileIds: Set<String>,
+    ): Map<Pair<String, String>, FavoriteRemoval> =
+        removals.filter { it.profileId in validProfileIds }
+            .groupBy { it.profileId to it.itemKey }
+            .mapValues { (_, same) -> same.maxBy { it.removedAtMillis } }
 
     private fun mergeProgress(
         local: List<PlaybackProgress>,

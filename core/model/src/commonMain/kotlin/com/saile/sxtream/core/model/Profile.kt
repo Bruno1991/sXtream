@@ -52,6 +52,14 @@ data class Favorite(
     val addedAtMillis: Long,
 )
 
+/** Favorito removido: sem este registro, a sincronização o traria de volta do outro aparelho. */
+@Serializable
+data class FavoriteRemoval(
+    val profileId: String,
+    val itemKey: String,
+    val removedAtMillis: Long,
+)
+
 @Serializable
 data class PlaybackProgress(
     val profileId: String,

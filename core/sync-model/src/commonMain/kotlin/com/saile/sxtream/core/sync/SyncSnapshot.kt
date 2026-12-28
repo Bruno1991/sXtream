@@ -1,6 +1,7 @@
 package com.saile.sxtream.core.sync
 
 import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.FavoriteRemoval
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Profile
 import kotlinx.serialization.Serializable
@@ -13,6 +14,8 @@ data class SyncSnapshot(
     val profiles: List<Profile> = emptyList(),
     val favorites: List<Favorite> = emptyList(),
     val progress: List<PlaybackProgress> = emptyList(),
+    /** Ausente nos aparelhos até a 1.2.1, que ignoram o campo. */
+    val removedFavorites: List<FavoriteRemoval> = emptyList(),
 )
 
 data class SyncPeer(

@@ -3,6 +3,7 @@ package com.saile.sxtream.core.database
 import com.saile.sxtream.core.model.AvatarId
 import com.saile.sxtream.core.model.EpgEntry
 import com.saile.sxtream.core.model.Favorite
+import com.saile.sxtream.core.model.FavoriteRemoval
 import com.saile.sxtream.core.model.MediaKind
 import com.saile.sxtream.core.model.PlaybackProgress
 import com.saile.sxtream.core.model.Profile
@@ -39,6 +40,23 @@ class DataCleanupTest {
 
         assertEquals(0, user.getFavorites("kid").size)
         assertEquals(0, user.getProgress("kid").size)
+    }
+
+    @Test
+    fun `remover favorito deixa registro até ele ser adicionado de novo`() {
+        val fav = Favorite("main", "vod:9", MediaKind.VOD, "9", "Filme", "", 1_000L)
+        user.toggleFavorite(fav)
+        user.toggleFavorite(fav.copy(addedAtMillis = 2_000L))
+
+        assertEquals(0, user.getFavorites("main").size)
+        assertEquals(listOf(FavoriteRemoval("main", "vod:9", 2_000L)), user.getFavoriteRemovals(3_000L))
+
+        user.toggleFavorite(fav.copy(addedAtMillis = 4_000L))
+        assertEquals(0, user.getFavoriteRemovals(5_000L).size)
+
+        user.clearFavorites("main", 6_000L)
+        assertEquals(1, user.getFavoriteRemovals(6_000L).size)
+        assertEquals(0, user.getFavoriteRemovals(400L * 86_400_000L).size)
     }
 
     @Test
