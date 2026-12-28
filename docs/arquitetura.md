@@ -49,3 +49,8 @@ apps/android (Media3, Keystore, TV x Celular)    apps/desktop (VLCJ, DPAPI, MSI)
   - Failover automático multi-DNS em `Account.backupServers` + `XtreamClient` (rotação em erros de rede/timeout sem downgrade HTTPS→HTTP), editável em Configurações.
   - Unificação de categorias Ao Vivo por qualidade/codec (`cleanLiveCategoryTitle` / `mergeLiveCategories` em `TextCleaner.kt`), eliminando subdiretórios duplicados (`H264`, `H265`, `Full HD`, `4K`, `Canais |`) e preservando/herdando a qualidade diretamente no título de cada canal.
   - Paginação SQLDelight (`catalogPage` com `LIMIT`/`OFFSET`, 120 itens/página) na visão "Todos" de filmes/séries (`CategoryGridViewModel`), botão rápido **Formato: TS / HLS** no overlay do player (Adaptive + TV), prateleira **Top 10** na Home, WAL no SQLite Desktop e sincronização de transações no `CatalogStore`.
+- **v1.3.0 (paridade com o add-on do Kodi):**
+  - Cartão por canal: `groupLiveChannels` (`core/xtream/LiveVariants.kt`) junta as qualidades e escolhe a transmissão pelo limite de qualidade e de internet (`DisplayPrefs`).
+  - Guia completo: `GuideSource` (`core/epg`) lê aos poucos a grade da Claro TV+ e o XMLTV do painel (puro, gzip ou zip, com teto de tamanho); `LiveGuide` (`feature/onboarding`) escolhe a fonte e grava em `epg_entity` com o prefixo `guia:`. O EPG curto do painel cobre o canal que faltar.
+  - Backup dos favoritos: `FavoritesBackup` (`feature/onboarding`), no formato do add-on, e `TextFilePicker` (`ui/design`), que abre o seletor de arquivos do Android ou do Windows.
+  - Android 6 e 7: `Pbkdf2` (`core/security`) calcula a chave do PIN quando o sistema não tem `PBKDF2WithHmacSHA256`.

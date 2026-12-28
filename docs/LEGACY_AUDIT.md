@@ -30,7 +30,7 @@ ProGuard (sem minify).
 
 ## Lote 4 (Revisão manual, item a item)
 - [ ] `SXtream.sq:81-89` `sync_changelog`: tabela sem queries. Manter se o sync for refeito conforme a especificação; senão remover com migração `.sqm`.
-- [ ] `XmltvParser.kt`: só usado em teste, mas exigido pela especificação. **Manter e integrar.**
+- [x] `XmltvParser.kt`: só usado em teste, mas exigido pela especificação. Integrado ao guia completo na 1.3.0.
 - [ ] `UpdateValidator.kt`: só usado em teste, mas exigido. **Manter e integrar.**
 - [x] `GamesParser.gameState()`, `teamInitials()`: integrados ao Início (Jogos do dia).
 - [ ] `androidx-navigation-compose`, `detekt` e `media3-session` declarados e não usados. A especificação exige os três: decidir entre usar e remover.

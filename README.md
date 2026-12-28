@@ -2,11 +2,17 @@
 
 Player de listas **Xtream Codes** reconstruído do zero em **Kotlin Multiplatform** para **Android** (celular, tablet, TV box, Android TV e Fire Stick no mesmo APK) e **PC (Windows/Linux)** via Compose Multiplatform.
 
-## Status atual — Fase 0 (Fundação)
-- Estrutura completa de módulos (`core/*`, `feature/*`, `ui/*`, `apps/*`, `tools/mock-xtream`) com *convention plugins* em `build-logic/` e catálogo único em `gradle/libs.versions.toml`.
-- Tema oficial **Slate** (`#F8FAFC`, `#EEF2F6`, `#334155`, `#64748B`, `#0F172A`, claro e escuro) em `ui/design`.
-- Telas iniciais rodando em **Android** (detecção automática TV × celular/tablet), **Compose for TV** (`ui/tv`) e **Desktop** (`apps/desktop`).
-- Painel Xtream simulado em **Ktor Server** (`tools/mock-xtream`) com usuário `teste` / senha `teste123`.
+**[Baixar a última versão](https://github.com/Bruno1991/sXtream/releases/latest)** (um APK para todos os aparelhos Android). Da 1.1.0 em diante, o próprio app avisa quando há atualização.
+
+## O que faz
+- Canais ao vivo, filmes e séries, com o catálogo salvo no aparelho e atualizado em segundo plano.
+- Um cartão por canal, com escolha de qualidade e limite de qualidade e de internet.
+- Guia de programação: grade da Claro TV+ ou, se ela falhar, o XMLTV do servidor.
+- Até 6 perfis, com perfil infantil, e PIN para conteúdo adulto.
+- Favoritos e "continuar de onde parou" por conta e por perfil, sincronizados na rede local com outros aparelhos e com o [add-on do Kodi](https://github.com/Bruno1991/s_Xtream_Addon).
+- Backup dos favoritos em arquivo, sem usuário nem senha.
+
+O app não traz canais nem listas: é preciso ter uma conta Xtream Codes. No PC, por enquanto só compilando o código, e com o VLC de 64 bits instalado.
 
 ## Como desenvolver e testar
 
